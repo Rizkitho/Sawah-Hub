@@ -3,7 +3,7 @@ as(){ local u=$1; shift; printf "set role authenticated;\nselect set_config('req
 pass=0; fail=0
 chk(){ if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1 (expected '$3' got '$2')"; fi; }
 has(){ if echo "$2" | grep -q "$3"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1 (wanted '$3' in: $(echo "$2"|head -2))"; fi; }
-mk(){ adm "insert into auth.users(id,email,raw_user_meta_data) values ('$1','$2',jsonb_build_object('full_name','$3','role','$4','department','$5'))" >/dev/null; }
+mk(){ adm "insert into auth.users(id,email,raw_user_meta_data,raw_app_meta_data) values ('$1','$2',jsonb_build_object('full_name','$3'),jsonb_build_object('role','$4','department','$5'))" >/dev/null; }
 A=00000000-0000-0000-0000-00000000000a; S=00000000-0000-0000-0000-00000000000b; V=00000000-0000-0000-0000-00000000000c
 M=00000000-0000-0000-0000-00000000000d; H=00000000-0000-0000-0000-00000000000e; S2=00000000-0000-0000-0000-00000000000f
 TL=00000000-0000-0000-0000-000000000010; TLV=00000000-0000-0000-0000-000000000011; TLOFF=00000000-0000-0000-0000-000000000012

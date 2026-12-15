@@ -6,7 +6,7 @@ as(){ local u=$1; shift; printf "set role authenticated;\nselect set_config('req
 pass=0; fail=0
 chk(){ if [ "$2" = "$3" ]; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1 (expected '$3' got '$2')"; fi; }
 has(){ if echo "$2" | grep -q "$3"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1 (wanted '$3' in: $(echo "$2"|head -2))"; fi; }
-mk(){ adm "insert into auth.users(id,email,raw_user_meta_data) values ('$1','$2',jsonb_build_object('full_name','$3','role','$4','department','$5'))"; }
+mk(){ adm "insert into auth.users(id,email,raw_user_meta_data,raw_app_meta_data) values ('$1','$2',jsonb_build_object('full_name','$3'),jsonb_build_object('role','$4','department','$5'))"; }
 A=00000000-0000-0000-0000-00000000000a; S=00000000-0000-0000-0000-00000000000b; V=00000000-0000-0000-0000-00000000000c
 M=00000000-0000-0000-0000-00000000000d; H=00000000-0000-0000-0000-00000000000e; S2=00000000-0000-0000-0000-00000000000f
 TL=00000000-0000-0000-0000-000000000010; OPS=00000000-0000-0000-0000-000000000013; TLO=00000000-0000-0000-0000-000000000014
@@ -106,4 +106,6 @@ chk "activity matched to profile" "$(adm "select profile_id from respond_activit
 chk "re-import replaces the day" "$(as $A "select commit_respond_activity(current_date,'act2.csv','[{\"user_name\":\"Omar Sales\"}]')")$(adm "select count(*) from respond_activity")" 11
 r=$(as $TL "select commit_respond_activity(current_date,'x','[{\"user_name\":\"a\"}]')"); has "non-admin cannot import activity" "$r" "Only admins"
 chk "non-admin cannot read activity" "$(as $H "select count(*) from respond_activity")" 0
+adm "insert into auth.users(id,email,raw_user_meta_data) values ('99999999-0000-0000-0000-000000000099','hacker@x.com','{\"full_name\":\"Hacker\",\"role\":\"admin\",\"department\":\"management\"}')" >/dev/null
+chk "public sign-up cannot choose admin" "$(adm "select role||':'||department from profiles where id='99999999-0000-0000-0000-000000000099'")" agent:sales
 echo "PASS=$pass FAIL=$fail"

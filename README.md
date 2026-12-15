@@ -37,6 +37,7 @@ Open each file from `supabase/migrations/`, paste it into the SQL Editor and run
 | 10 | `0010_visa_handover_statuses.sql` | **run on its own, before 0011**: adds the `booked` and `client_notified` statuses |
 | 11 | `0011_handover_attendance_translations_reports.sql` | visa handover, no Visa team leader, attendance, translation cache, respond.io activity log |
 | 12 | `0012_seed_kuwaiti_visa_templates.sql` | the 71 Kuwaiti visa templates (safe to re-run; regenerate with `node scripts/gen-visa-seed.mjs`) |
+| 13 | `0013_safe_signup.sql` | new accounts get their role only from the server (also turn off public sign-ups: Authentication > Sign In / Providers > Allow new users to sign up) |
 
 Afterwards check **Storage**: you should see four buckets, all private except `branding`: `branding`, `visa-docs`, `case-files`, `chat-media`. Check **Database > Publications > supabase_realtime**: `messages`, `shifts`, `break_requests`, `shift_swaps`, `inquiries`, `inquiry_messages` should be listed (the migrations add them).
 
@@ -98,4 +99,4 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * Anyone with access to your Supabase project or service-role key can read the database, including DMs. Restrict that access.
 
 ## Tests
-`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (252 checks across `rls_check.sh`, `rls_check_phase4_6.sh`, `rls_check_daily_report.sh` and `rls_check_final.sh`; run `setup_db.sh` before each). `tests/features.test.ts` covers visa alerts, clock-in, report flags, the workbook, the activity import, Arabic coverage and the seed. `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop.
+`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (253 checks across `rls_check.sh`, `rls_check_phase4_6.sh`, `rls_check_daily_report.sh` and `rls_check_final.sh`; run `setup_db.sh` before each). `tests/features.test.ts` covers visa alerts, clock-in, report flags, the workbook, the activity import, Arabic coverage and the seed. `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop.

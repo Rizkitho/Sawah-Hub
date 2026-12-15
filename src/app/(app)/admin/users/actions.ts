@@ -19,7 +19,7 @@ export async function createUser(fd: FormData) {
   if (!ROLES.includes(role as never) || !DEPTS.includes(department as never)) back('error', 'Invalid role or department.');
   if (role === 'team_leader' && department === 'visa') back('error', 'The Visa team has no team leader role. Use Agent or Visa Supervisor (visa_manager).');
   const { error } = await createAdminClient().auth.admin.createUser({
-    email, password, email_confirm: true, user_metadata: { full_name, role, department },
+    email, password, email_confirm: true, user_metadata: { full_name }, app_metadata: { role, department },
   });
   if (error) back('error', error.message);
   const supabase = await createClient();
