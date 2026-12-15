@@ -1,4 +1,4 @@
-import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, modelFor, RATE_LIMIT_TEXT } from '@/lib/ai/provider';
+import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, modelFor, RATE_LIMIT_TEXT, aiErrorDetail } from '@/lib/ai/provider';
 import { NextResponse } from 'next/server';
 import { hasSupabase } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
@@ -47,6 +47,6 @@ export async function POST(req: Request) {
     if (isKeyError(e)) return err(keyErrorText(), 502);
     if (isRateLimit(e)) return err(RATE_LIMIT_TEXT, 429);
     console.error('translate-egyptian failed', e?.status, e?.message);
-    return err('The AI service could not translate this right now. Try again in a moment.', 502);
+    return err('The AI service could not translate this right now. Try again in a moment.' + aiErrorDetail(e), 502);
   }
 }

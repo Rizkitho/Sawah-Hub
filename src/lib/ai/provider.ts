@@ -55,6 +55,18 @@ export function isRateLimit(e: any): boolean {
   return Number(e?.status ?? e?.code) === 429 || /RESOURCE_EXHAUSTED|rate limit|quota/i.test(String(e?.message ?? ''));
 }
 export const RATE_LIMIT_TEXT = 'The AI service is busy or its free daily limit is used up. Try again in a minute, or tomorrow.';
+export let RETRY_MS = 1500;
+export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
+/** Short-lived server errors worth retrying (Gemini's "model overloaded" is a 503). */
+export function isTransient(e: any): boolean {
+  const s = Number(e?.status ?? e?.code);
+  return s === 500 || s === 502 || s === 503 || s === 504 || /UNAVAILABLE|overloaded|INTERNAL/i.test(String(e?.message ?? ''));
+}
+/** A short, safe description of what went wrong, shown after the friendly message so problems can be diagnosed. */
+export function aiErrorDetail(e: any): string {
+  const status = e?.status ?? e?.code; const msg = String(e?.message ?? '').replace(/\s+/g, ' ').replace(/key=[^&\s]+/gi, 'key=…').slice(0, 160);
+  return ` (${providerLabel()}${status ? ` ${status}` : ''}${msg ? `: ${msg}` : ''})`;
+}
 
 // ---- Gemini adapter -------------------------------------------------------
 
@@ -113,7 +125,13 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
           maxOutputTokens: Math.max(8192, (p.max_tokens ?? 1024) * 4),
         };
         if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
-        const res = await ai.models.generateContent({ model, contents: toGeminiContents(p.messages), config });
+        const req = { model, contents: toGeminiContents(p.messages), config };
+        // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
+        let res: any;
+        for (let attempt = 0; ; attempt++) {
+          try { res = await ai.models.generateContent(req); break; }
+          catch (e: any) { if (attempt >= 2 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
+        }
         return fromGeminiResponse(res);
       },
     },

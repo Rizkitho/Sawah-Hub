@@ -1,5 +1,5 @@
 import { hasSupabase } from '@/lib/supabase/env';
-import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, RATE_LIMIT_TEXT, modelFor } from '@/lib/ai/provider';
+import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, RATE_LIMIT_TEXT, aiErrorDetail, modelFor } from '@/lib/ai/provider';
 import { NextResponse } from 'next/server';
 import { analyzeSnapshot, buildSnapshot } from '@/lib/ai/analyze';
 import { compare, type Metric } from '@/lib/performance';
@@ -27,5 +27,5 @@ export async function POST(req: Request) {
     const result = await analyzeSnapshot(client, snapshot);
     const { error } = await sb.from('ai_evaluations').insert({ batch_id: cur.id, compare_batch_id: prev?.id ?? null, period_type: body.period_type, result, snapshot, model: modelFor('main') });
     if (error) return err(error.message, 500); return NextResponse.json({ ok: true, result });
-  } catch (e: any) { console.error('analyze-report failed', e?.status, e?.message); return err(isKeyError(e) ? keyErrorText() : isRateLimit(e) ? RATE_LIMIT_TEXT : 'The AI service could not complete the analysis. Try again in a moment.', 502); }
+  } catch (e: any) { console.error('analyze-report failed', e?.status, e?.message); return err(isKeyError(e) ? keyErrorText() : isRateLimit(e) ? RATE_LIMIT_TEXT : 'The AI service could not complete the analysis. Try again in a moment.' + aiErrorDetail(e), 502); }
 }

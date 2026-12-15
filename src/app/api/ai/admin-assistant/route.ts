@@ -1,5 +1,5 @@
 import { hasSupabase } from '@/lib/supabase/env';
-import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, RATE_LIMIT_TEXT } from '@/lib/ai/provider';
+import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, RATE_LIMIT_TEXT, aiErrorDetail } from '@/lib/ai/provider';
 import { NextResponse } from 'next/server';
 import { runAssistant } from '@/lib/ai/assistant';
 import { cairoToday } from '@/lib/periods';
@@ -23,5 +23,5 @@ export async function POST(req: Request) {
     const out = await runAssistant(client, sb, msgs, cairoToday());
     await sb.from('admin_ai_log').insert({ question: msgs[msgs.length - 1].content, answer: out.answer, tools: out.tools });
     return NextResponse.json(out);
-  } catch (e: any) { console.error('admin-assistant failed', e?.status, e?.message); return err(isKeyError(e) ? keyErrorText() : isRateLimit(e) ? RATE_LIMIT_TEXT : 'The assistant could not answer right now. Try again in a moment.', 502); }
+  } catch (e: any) { console.error('admin-assistant failed', e?.status, e?.message); return err(isKeyError(e) ? keyErrorText() : isRateLimit(e) ? RATE_LIMIT_TEXT : 'The assistant could not answer right now. Try again in a moment.' + aiErrorDetail(e), 502); }
 }

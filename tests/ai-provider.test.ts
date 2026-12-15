@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { aiProvider, fromGeminiResponse, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
+import { aiErrorDetail, aiProvider, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
 import { runAssistant, TOOLS } from '../src/lib/ai/assistant';
 import { translateEgyptian } from '../src/lib/ai/translate';
 import { analyzeSnapshot } from '../src/lib/ai/analyze';
@@ -67,6 +67,15 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
     assert.ok(isKeyError({ status: 401 })); assert.ok(isKeyError({ message: 'API key not valid. Please pass a valid API key.' }));
     assert.ok(isRateLimit({ status: 429 })); assert.ok(isRateLimit({ message: 'RESOURCE_EXHAUSTED: quota exceeded' }));
     assert.ok(!isKeyError({ status: 500 })); assert.ok(!isRateLimit({ status: 500 }));
+  });
+  await t('gemini: overloaded (503) is retried; other errors are not; detail is short and hides keys', async () => {
+    setRetryMs(0); let calls = 0;
+    const flaky = { models: { generateContent: async () => { calls++; if (calls < 3) throw Object.assign(new Error('The model is overloaded.'), { status: 503 }); return reply([{ text: 'ok' }]); } } };
+    assert.equal(await translateEgyptian(geminiClient(flaky, {}), 'x'), 'ok'); assert.equal(calls, 3);
+    let bad = 0; const fatal = { models: { generateContent: async () => { bad++; throw Object.assign(new Error('models/x is not found'), { status: 404 }); } } };
+    await assert.rejects(translateEgyptian(geminiClient(fatal, {}), 'x')); assert.equal(bad, 1);
+    assert.ok(isTransient({ status: 503 })); assert.ok(!isTransient({ status: 404 }));
+    assert.doesNotMatch(aiErrorDetail({ status: 400, message: 'bad url ?key=SECRET123 here' }), /SECRET123/);
   });
   console.log(`\n${n} AI provider tests passed`);
 })();
