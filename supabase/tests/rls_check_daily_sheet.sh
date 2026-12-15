@@ -42,4 +42,25 @@ chk "team leader reopen allows edits" "$(adm "select comments from daily_leads w
 chk "day totals: leads,sold,no reply,conversion" "$(as $V "select total_leads||','||sold||','||no_reply||','||conversion from daily_sheet_totals('$D')")" "3,1,1,33.3"
 has "totals refused to logged-out" "$(adm "set role anon; select count(*) from daily_sheet_totals('$D')")" "permission denied"
 has "submit audit-logged" "$(adm "select string_agg(action,',') from audit_log")" "daily_sheet_submit"
+
+# ---------- dashboard: targets, tasks, follow-ups
+as $S "select submit_daily_sheet('$D')" >/dev/null
+as $S "update daily_leads set followup_done_at=now() where id='$L2'" >/dev/null
+chk "follow-up can be ticked after submit" "$(adm "select followup_done_at is not null from daily_leads where id='$L2'")" t
+r=$(as $S "update daily_leads set status='sold' where id='$L2'"); has "but outcome stays locked" "$r" "already submitted"
+as $TL "insert into sales_targets(agent_id,month,target_sales) values ('$S','2026-12-01',40)" >/dev/null
+chk "team leader sets a target" "$(adm "select target_sales from sales_targets where agent_id='$S'")" 40
+r=$(as $S "insert into sales_targets(agent_id,month,target_sales) values ('$S','2026-11-01',999)"); has "agent cannot set own target" "$r" "row-level security"
+r=$(as $TL "insert into sales_targets(agent_id,month,target_sales) values ('$S','2026-12-15',1)"); has "target month must be the 1st" "$r" "check constraint"
+chk "agent sees own target only" "$(as $S2 "select count(*) from sales_targets")" 0
+TK=$(as $TL "insert into tasks(title,assignee_id,due_on) values ('Call back VIP clients','$S','$D') returning id" | head -1)
+r=$(as $TL "insert into tasks(title,assignee_id) values ('x','$V')"); has "team leader cannot assign outside department" "$r" "row-level security"
+r=$(as $S "insert into tasks(title,assignee_id) values ('x','$S2')"); has "agent cannot assign tasks" "$r" "row-level security"
+chk "assignee sees the task" "$(as $S "select title from tasks")" "Call back VIP clients"
+chk "others do not" "$(as $S2 "select count(*) from tasks")" 0
+r=$(as $S "update tasks set title='easier' where id='$TK'"); has "assignee cannot rename" "$r" "Only the person who assigns"
+as $S "update tasks set status='done' where id='$TK'" >/dev/null
+chk "assignee ticks done, time recorded" "$(adm "select status||(done_at is not null) from tasks where id='$TK'")" "donetrue"
+as $S "update tasks set status='open' where id='$TK'" >/dev/null
+chk "reopening clears done time" "$(adm "select done_at is null from tasks where id='$TK'")" t
 echo "PASS=$pass FAIL=$fail"

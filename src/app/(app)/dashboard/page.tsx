@@ -9,8 +9,12 @@ import { caseAlert, readSla } from '@/lib/visa-alerts';
 import { kuwaitDateTime } from '@/lib/tz';
 import { dayLabel, hm } from '@/lib/roster';
 import { CaseAlertBadges, alertBorder } from '@/components/CaseAlertBadges';
+import { Flash } from '@/components/Flash';
+import { RANGES } from '@/lib/dashboard';
+import { Insights } from './Insights';
 
-export default async function Dashboard() {
+export default async function Dashboard({ searchParams }: { searchParams: Promise<{ range?: string; ok?: string; error?: string }> }) {
+  const sp = await searchParams; const range = (RANGES as readonly number[]).includes(Number(sp.range)) ? Number(sp.range) : 14;
   const p = await requireProfile(); const lang = await getLang();
   const head = (
     <div><h1 className="text-2xl font-semibold">{t(lang, 'dash.welcome', { name: p.full_name || '' })}</h1>
@@ -31,6 +35,7 @@ export default async function Dashboard() {
   return (
     <div className="space-y-5">
       {head}
+      <Flash ok={sp.ok} error={sp.error} />
       <section className="rounded-lg border border-line bg-surface p-4">
         <h2 className="mb-2 font-semibold">{t(lang, 'dash.my_shift')}</h2>
         {shifts?.length ? <ul className="space-y-1 text-sm">{shifts.map((s: any) => <li key={s.id}><b>{s.shift_label}</b> · {dayLabel(s.start_at)} {hm(s.start_at)} – {hm(s.end_at)}</li>)}</ul>
@@ -46,6 +51,7 @@ export default async function Dashboard() {
             <CaseAlertBadges a={c.al} lang={lang} />
           </Link>))}
       </section>}
+      <Insights p={p} range={range} />
     </div>
   );
 }
