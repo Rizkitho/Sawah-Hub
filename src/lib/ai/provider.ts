@@ -14,7 +14,7 @@ import type { AiClient } from './analyze';
 //
 // Gemini model names can be changed without code edits:
 //   GEMINI_MODEL       main model (analysis, assistant, report briefing)
-//   GEMINI_FAST_MODEL  lighter model (Egyptian Arabic translation)
+//   GEMINI_FAST_MODEL  lighter model (Arabic translation)
 
 export type AiProvider = 'anthropic' | 'gemini';
 export type ModelTier = 'main' | 'fast';
@@ -29,7 +29,7 @@ export function aiProvider(env: Record<string, string | undefined> = process.env
 }
 
 export function modelFor(tier: ModelTier, env: Record<string, string | undefined> = process.env): string {
-  if (aiProvider(env) === 'gemini') return (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || GEMINI_DEFAULTS[tier];
+  if (aiProvider(env) === 'gemini') return (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || `gemini-auto-${tier}`;
   return ANTHROPIC_MODELS[tier];
 }
 
@@ -70,7 +70,37 @@ export function aiErrorDetail(e: any): string {
 
 // ---- Gemini adapter -------------------------------------------------------
 
-type GenModels = { generateContent: (p: any) => Promise<any> };
+export const isNotFound = (e: any) => Number(e?.status ?? e?.code) === 404 || /NOT_FOUND|is not found/i.test(String(e?.message ?? ''));
+
+/** Picks the model for a tier from the names Google lists for this key: generateContent-capable text Flash models,
+ *  stable before preview, newest version first. "fast" prefers Flash-Lite. */
+export function pickModel(models: { name?: string; supportedActions?: string[] }[], tier: ModelTier): string | null {
+  const ok = models.map((m) => ({ id: String(m.name ?? '').replace(/^models\//, ''), acts: m.supportedActions }))
+    .filter((m) => /^gemini-/.test(m.id) && /flash/.test(m.id) && (!m.acts || m.acts.includes('generateContent'))
+      && !/(tts|image|live|audio|embed|vision|native|robotics|computer|exp-|thinking|nano|banana)/.test(m.id));
+  const ver = (id: string) => { const v = id.match(/^gemini-(\d+(?:\.\d+)?)/); return v ? Number(v[1]) : 0; };
+  const unstable = (id: string) => /(preview|exp|latest)/.test(id) ? 1 : 0;
+  const lite = (id: string) => /flash-lite/.test(id);
+  const pool = ok.filter((m) => (tier === 'fast' ? lite(m.id) : !lite(m.id)));
+  const ranked = (pool.length ? pool : ok).sort((a, b) => unstable(a.id) - unstable(b.id) || ver(b.id) - ver(a.id) || a.id.length - b.id.length);
+  return ranked[0]?.id ?? null;
+}
+const resolved = new Map<ModelTier, Promise<string>>();
+export const resetModelCache = () => resolved.clear();
+function resolveModel(models: GenModels, tier: ModelTier): Promise<string> {
+  if (!resolved.has(tier)) {
+    const p = (async () => {
+      if (!models.list) return GEMINI_DEFAULTS[tier];
+      const all: any[] = []; for await (const m of await models.list({ config: { pageSize: 200 } })) all.push(m);
+      const pick = pickModel(all, tier); if (!pick) throw new Error('No Gemini text model is available for this API key.');
+      return pick;
+    })();
+    p.catch(() => resolved.delete(tier)); resolved.set(tier, p);
+  }
+  return resolved.get(tier)!;
+}
+
+type GenModels = { generateContent: (p: any) => Promise<any>; list?: (p?: any) => Promise<AsyncIterable<any>> };
 const REFUSAL = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION', 'IMAGE_SAFETY']);
 
 function toText(content: unknown): string {
@@ -118,21 +148,29 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
       async create(p: any) {
         // Callers pass the model they would use on Anthropic; map it to the matching Gemini tier.
         const tier: ModelTier = p.model === ANTHROPIC_MODELS.fast ? 'fast' : 'main';
-        const model = (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || GEMINI_DEFAULTS[tier];
+        const override = (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || null;
         const config: any = {
           systemInstruction: p.system,
           // Gemini counts its internal reasoning against this limit, so give it more room than the visible answer needs.
           maxOutputTokens: Math.max(8192, (p.max_tokens ?? 1024) * 4),
         };
         if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
-        const req = { model, contents: toGeminiContents(p.messages), config };
-        // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
-        let res: any;
-        for (let attempt = 0; ; attempt++) {
-          try { res = await ai.models.generateContent(req); break; }
-          catch (e: any) { if (attempt >= 2 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
+        const contents = toGeminiContents(p.messages);
+        const run = async (model: string) => {
+          // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
+          for (let attempt = 0; ; attempt++) {
+            try { return await ai.models.generateContent({ model, contents, config }); }
+            catch (e: any) { if (attempt >= 2 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
+          }
+        };
+        if (override) return fromGeminiResponse(await run(override));
+        // No model configured: use the best one this key can actually call. If Google retires it, pick again once.
+        const model = await resolveModel(ai.models, tier);
+        try { return fromGeminiResponse(await run(model)); }
+        catch (e: any) {
+          if (!isNotFound(e) || !ai.models.list) throw e;
+          resolved.delete(tier); return fromGeminiResponse(await run(await resolveModel(ai.models, tier)));
         }
-        return fromGeminiResponse(res);
       },
     },
   };

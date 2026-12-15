@@ -1,4 +1,4 @@
-// English / Egyptian Arabic (عربي مصري) interface strings. The chosen language is kept in the "lang" cookie.
+// English / Arabic (Modern Standard Arabic) interface strings. The chosen language is kept in the "lang" cookie.
 // Keys missing from the Arabic table fall back to English, so untranslated pages still render.
 export type Lang = 'en' | 'ar';
 export const isLang = (v: unknown): v is Lang => v === 'en' || v === 'ar';
@@ -6,12 +6,12 @@ export const dirOf = (l: Lang) => (l === 'ar' ? 'rtl' : 'ltr');
 
 const en = {
   // shell
-  'shell.sign_out': 'Sign out', 'shell.language': 'عربي', 'shell.language_label': 'Switch to Egyptian Arabic',
+  'shell.sign_out': 'Sign out', 'shell.language': 'عربي', 'shell.language_label': 'Switch to Arabic',
   'shell.demo': 'Demo mode: Supabase keys are not set. Sample data only; nothing is saved.',
   'clock.in': 'Clock in', 'clock.out': 'Clock out', 'clock.in_since': 'Clocked in {time}', 'clock.late_badge': 'Late ({n} min)',
   'clock.no_shift': 'No shift now', 'clock.starts': 'Shift starts {time}', 'clock.running_late': 'Running late: {n} min',
   // nav
-  'nav./dashboard': 'Dashboard', 'nav./services': 'Services', 'nav./visa-templates': 'Visa templates (Kuwaiti)', 'nav./visa-cases': 'Client visa cases',
+  'nav./dashboard': 'Dashboard', 'nav./visa-templates': 'Visa templates (Kuwaiti)', 'nav./visa-cases': 'Client visa cases',
   'nav./visa-log': 'Visa operations log', 'nav./chat': 'Chat', 'nav./direct-messages': 'Direct messages', 'nav./roster': 'Roster', 'nav./attendance': 'Attendance',
   'nav./breaks-swaps': 'Breaks & swaps', 'nav./daily-sheet': 'Daily sheet', 'nav./daily-submissions': 'Daily submissions', 'nav./inquiries': 'Inquiries', 'nav./performance': 'Performance',
   'nav./admin/users': 'Users & roles', 'nav./admin/branding': 'Branding', 'nav./admin/reports': 'Reports center', 'nav./ai-assistant': 'AI assistant',
@@ -33,7 +33,7 @@ const en = {
   'case.appt_date': 'Appointment date', 'case.appt_time': 'Appointment time (Kuwait)', 'case.appt_ref': 'Booking reference (optional)', 'case.appt_notes': 'Notes for Sales (optional)',
   'case.finish_btn': 'Mark booking finished and return to Sales', 'case.locked': 'Locked until every required item is verified ({n} left).',
   'case.portal_checklist': 'Visa Portal Checklist', 'case.sales_checklist': 'Sales Collection Checklist', 'case.start_processing': 'Pick up request',
-  'case.translate': 'اشرح / ترجم بالمصري',
+  'case.translate': 'Explain in Arabic',
   // alerts
   'alert.unbooked_overdue': 'Overdue: no appointment booked after {hours} h', 'alert.unbooked_waiting': 'Waiting {hours} h without an appointment',
   'alert.travel_soon': 'Client travels in {days} day(s)', 'alert.unnotified_waiting': 'Client not notified for {hours} h',
@@ -52,40 +52,40 @@ const en = {
 type Key = keyof typeof en;
 
 const ar: Partial<Record<Key, string>> = {
-  'shell.sign_out': 'خروج', 'shell.language': 'EN', 'shell.language_label': 'Switch to English',
-  'shell.demo': 'وضع تجريبي: مفاتيح Supabase مش متظبطة. بيانات للعرض بس ومفيش حاجة بتتحفظ.',
-  'clock.in': 'سجّل حضور', 'clock.out': 'سجّل انصراف', 'clock.in_since': 'حاضر من {time}', 'clock.late_badge': 'متأخر ({n} دقيقة)',
-  'clock.no_shift': 'مفيش شيفت دلوقتي', 'clock.starts': 'الشيفت بيبدأ {time}', 'clock.running_late': 'متأخر: {n} دقيقة',
-  'nav./dashboard': 'الرئيسية', 'nav./services': 'الخدمات', 'nav./visa-templates': 'متطلبات الفيزا (كويتيين)', 'nav./visa-cases': 'ملفات فيزا العملاء',
-  'nav./visa-log': 'سجل عمليات الفيزا', 'nav./chat': 'الشات', 'nav./direct-messages': 'الرسايل الخاصة', 'nav./roster': 'جدول الشيفتات', 'nav./attendance': 'الحضور والانضباط',
-  'nav./breaks-swaps': 'البريكات والتبديل', 'nav./daily-sheet': 'شيت اليوم', 'nav./daily-submissions': 'التقارير اليومية', 'nav./inquiries': 'الاستفسارات', 'nav./performance': 'الأداء',
-  'nav./admin/users': 'المستخدمين والصلاحيات', 'nav./admin/branding': 'الهوية', 'nav./admin/reports': 'مركز التقارير', 'nav./ai-assistant': 'المساعد الذكي',
-  'role.admin': 'أدمن · مسؤول الـSLA والمبيعات', 'role.visa_manager': 'مشرف الفيزا', 'role.team_leader': 'تيم ليدر', 'role.agent': 'موظف',
+  'shell.sign_out': 'تسجيل الخروج', 'shell.language': 'EN', 'shell.language_label': 'Switch to English',
+  'shell.demo': 'وضع تجريبي: مفاتيح Supabase غير مُعدّة. البيانات للعرض فقط ولا يُحفظ أي شيء.',
+  'clock.in': 'تسجيل الحضور', 'clock.out': 'تسجيل الانصراف', 'clock.in_since': 'حاضر منذ {time}', 'clock.late_badge': 'متأخر ({n} دقيقة)',
+  'clock.no_shift': 'لا توجد وردية الآن', 'clock.starts': 'تبدأ الوردية {time}', 'clock.running_late': 'متأخر: {n} دقيقة',
+  'nav./dashboard': 'لوحة التحكم', 'nav./visa-templates': 'متطلبات التأشيرات (للكويتيين)', 'nav./visa-cases': 'ملفات تأشيرات العملاء',
+  'nav./visa-log': 'سجل عمليات التأشيرات', 'nav./chat': 'المحادثات', 'nav./direct-messages': 'الرسائل الخاصة', 'nav./roster': 'جدول الورديات', 'nav./attendance': 'الحضور والانضباط',
+  'nav./breaks-swaps': 'الاستراحات والتبديلات', 'nav./daily-sheet': 'الكشف اليومي', 'nav./daily-submissions': 'التقارير اليومية', 'nav./inquiries': 'الاستفسارات', 'nav./performance': 'الأداء',
+  'nav./admin/users': 'المستخدمون والصلاحيات', 'nav./admin/branding': 'الهوية البصرية', 'nav./admin/reports': 'مركز التقارير', 'nav./ai-assistant': 'المساعد الذكي',
+  'role.admin': 'المدير · مشرف SLA والمبيعات', 'role.visa_manager': 'مشرف التأشيرات', 'role.team_leader': 'قائد الفريق', 'role.agent': 'موظف',
   'role.management': 'الإدارة', 'role.operations': 'العمليات', 'role.hr': 'الموارد البشرية',
-  'dept.sales': 'المبيعات', 'dept.visa': 'الفيزا', 'dept.operations': 'العمليات', 'dept.hr': 'الموارد البشرية', 'dept.management': 'الإدارة', 'dept.all': 'كل الأقسام',
-  'case.collecting': 'بيتجمع (المبيعات)', 'case.submitted': 'مستني فريق الفيزا', 'case.processing': 'الفيزا شغالة عليه',
-  'case.pending_review': 'مستني مراجعة المشرف', 'case.returned': 'راجع للتعديل', 'case.approved': 'متوافق عليه',
-  'case.booked': 'الميعاد اتحجز: بلّغ العميل', 'case.client_notified': 'العميل اتبلّغ',
-  'case.all_cases': 'كل الملفات', 'case.queue': 'طابور فريق الفيزا', 'case.review': 'مراجعة المشرف', 'case.my_appointments': 'مواعيد لازم أبلّغ بيها', 'case.alerts': 'محتاج متابعة',
-  'case.search': 'دوّر باسم العميل أو التليفون أو البلد أو رقم الملف', 'search': 'بحث',
-  'case.appointment': 'الميعاد المحجوز', 'case.appointment_kw': '{when} (بتوقيت الكويت)', 'case.ref': 'رقم الحجز', 'case.notes': 'ملاحظات',
-  'case.client_notified_btn': 'تم إبلاغ العميل', 'case.client_notified_done': 'العميل اتبلّغ عن طريق {name}، {when}',
-  'case.notify_prompt': 'كلّم العميل أو ابعتله الميعاد ده، وبعدين أكّد هنا.', 'case.booked_by': 'اتحجز عن طريق {name}، {when}',
-  'case.finish_title': 'خلّص الحجز على موقع الفيزا', 'case.finish_hint': 'راجع كل الورق المطلوب، احجز الميعاد على موقع الفيزا، وبعدين اكتبه هنا. الملف هيرجع على طول لـ{name}.',
-  'case.appt_date': 'تاريخ الميعاد', 'case.appt_time': 'ساعة الميعاد (الكويت)', 'case.appt_ref': 'رقم الحجز (اختياري)', 'case.appt_notes': 'ملاحظات للمبيعات (اختياري)',
-  'case.finish_btn': 'خلّص الحجز ورجّع الملف للمبيعات', 'case.locked': 'مقفول لحد ما كل الحاجات المطلوبة تتراجع (فاضل {n}).',
-  'case.translate': 'اشرح / ترجم بالمصري', 'case.portal_checklist': 'قايمة مراجعة موقع الفيزا', 'case.sales_checklist': 'قايمة تجميع المبيعات', 'case.start_processing': 'استلم الطلب',
-  'alert.unbooked_overdue': 'متأخر: مفيش ميعاد اتحجز بقاله {hours} ساعة', 'alert.unbooked_waiting': 'مستني {hours} ساعة من غير ميعاد',
-  'alert.travel_soon': 'العميل مسافر بعد {days} يوم', 'alert.unnotified_waiting': 'العميل ماتبلّغش بقاله {hours} ساعة',
-  'alert.appointment_soon_unnotified': 'الميعاد بعد {hours} ساعة والعميل لسه ماتبلّغش', 'badge.today': 'الميعاد النهارده', 'badge.tomorrow': 'الميعاد بكرة',
-  'alert.none': 'مفيش حاجة محتاجة متابعة دلوقتي.',
-  'roster.online': 'في الشيفت', 'roster.late': 'متأخر', 'roster.break': 'في بريك', 'roster.upcoming': 'جاي', 'roster.offline': 'خارج الشيفت (خلص)', 'roster.clocked_out': 'سجّل انصراف',
-  'roster.late_min': 'متأخر: {n} دقيقة', 'roster.title': 'جدول الشيفتات', 'roster.manage': 'إدارة الشيفتات',
-  'att.title': 'الحضور والانضباط', 'att.on_time': 'في الميعاد', 'att.late': 'متأخر ({n} دقيقة)', 'att.not_clocked_in': 'ماسجّلش حضور', 'att.upcoming': 'لسه مابدأش',
-  'att.date': 'التاريخ', 'att.show': 'اعرض', 'att.name': 'الاسم', 'att.shift': 'الشيفت', 'att.scheduled': 'المفروض', 'att.in': 'الحضور', 'att.out': 'الانصراف', 'att.status': 'الانضباط', 'att.now': 'دلوقتي',
-  'att.summary': '{on} في الميعاد · {late} متأخر · {none} ماسجّلش · {online} في الشيفت دلوقتي',
-  'dash.welcome': 'أهلاً يا {name}', 'dash.signed_in_as': 'داخل كـ{role} في قسم {dept}.', 'dash.my_shift': 'شيفتي', 'dash.no_shift': 'مفيش شيفت في الـ24 ساعة الجاية.',
-  'dash.visa_alerts': 'ملفات فيزا محتاجة متابعة', 'dash.open': 'افتح',
+  'dept.sales': 'المبيعات', 'dept.visa': 'التأشيرات', 'dept.operations': 'العمليات', 'dept.hr': 'الموارد البشرية', 'dept.management': 'الإدارة', 'dept.all': 'كل الأقسام',
+  'case.collecting': 'قيد التجميع (المبيعات)', 'case.submitted': 'بانتظار فريق التأشيرات', 'case.processing': 'قيد معالجة التأشيرة',
+  'case.pending_review': 'بانتظار مراجعة المشرف', 'case.returned': 'أُعيد للتعديل', 'case.approved': 'معتمد',
+  'case.booked': 'تم حجز الموعد: أبلغ العميل', 'case.client_notified': 'تم إبلاغ العميل',
+  'case.all_cases': 'كل الملفات', 'case.queue': 'قائمة انتظار فريق التأشيرات', 'case.review': 'مراجعة المشرف', 'case.my_appointments': 'مواعيد عليّ إبلاغ العملاء بها', 'case.alerts': 'تحتاج متابعة',
+  'case.search': 'ابحث باسم العميل أو الهاتف أو الدولة أو رقم الملف', 'search': 'بحث',
+  'case.appointment': 'الموعد المحجوز', 'case.appointment_kw': '{when} (بتوقيت الكويت)', 'case.ref': 'رقم الحجز', 'case.notes': 'ملاحظات',
+  'case.client_notified_btn': 'تم إبلاغ العميل', 'case.client_notified_done': 'أبلغ {name} العميل، {when}',
+  'case.notify_prompt': 'اتصل بالعميل أو راسله بهذا الموعد، ثم أكّد هنا.', 'case.booked_by': 'حجزه {name}، {when}',
+  'case.finish_title': 'إتمام الحجز على موقع التأشيرات', 'case.finish_hint': 'تحقق من كل المستندات المطلوبة، واحجز الموعد على موقع التأشيرات، ثم أدخله هنا. سيعود الملف مباشرة إلى {name}.',
+  'case.appt_date': 'تاريخ الموعد', 'case.appt_time': 'وقت الموعد (الكويت)', 'case.appt_ref': 'رقم الحجز (اختياري)', 'case.appt_notes': 'ملاحظات للمبيعات (اختياري)',
+  'case.finish_btn': 'إتمام الحجز وإعادة الملف إلى المبيعات', 'case.locked': 'مقفل حتى يتم التحقق من كل العناصر المطلوبة (متبقٍ {n}).',
+  'case.translate': 'اشرح / ترجم إلى العربية', 'case.portal_checklist': 'قائمة مراجعة موقع التأشيرات', 'case.sales_checklist': 'قائمة تجميع المبيعات', 'case.start_processing': 'استلام الطلب',
+  'alert.unbooked_overdue': 'متأخر: لم يُحجز موعد منذ {hours} ساعة', 'alert.unbooked_waiting': 'بانتظار موعد منذ {hours} ساعة',
+  'alert.travel_soon': 'يسافر العميل خلال {days} يوم', 'alert.unnotified_waiting': 'لم يُبلَّغ العميل منذ {hours} ساعة',
+  'alert.appointment_soon_unnotified': 'الموعد بعد {hours} ساعة ولم يُبلَّغ العميل بعد', 'badge.today': 'الموعد اليوم', 'badge.tomorrow': 'الموعد غدًا',
+  'alert.none': 'لا يوجد ما يحتاج متابعة الآن.',
+  'roster.online': 'في الوردية', 'roster.late': 'متأخر', 'roster.break': 'في استراحة', 'roster.upcoming': 'قادم', 'roster.offline': 'خارج الوردية (انتهت)', 'roster.clocked_out': 'سجّل الانصراف',
+  'roster.late_min': 'متأخر: {n} دقيقة', 'roster.title': 'جدول الورديات', 'roster.manage': 'إدارة الورديات',
+  'att.title': 'الحضور والانضباط', 'att.on_time': 'في الموعد', 'att.late': 'متأخر ({n} دقيقة)', 'att.not_clocked_in': 'لم يسجّل الحضور', 'att.upcoming': 'لم تبدأ بعد',
+  'att.date': 'التاريخ', 'att.show': 'عرض', 'att.name': 'الاسم', 'att.shift': 'الوردية', 'att.scheduled': 'المقرر', 'att.in': 'الحضور', 'att.out': 'الانصراف', 'att.status': 'الانضباط', 'att.now': 'الآن',
+  'att.summary': '{on} في الموعد · {late} متأخر · {none} لم يسجّل · {online} في الوردية الآن',
+  'dash.welcome': 'مرحبًا، {name}', 'dash.signed_in_as': 'مسجّل الدخول بصفة {role} في قسم {dept}.', 'dash.my_shift': 'ورديتي', 'dash.no_shift': 'لا توجد وردية خلال الـ24 ساعة القادمة.',
+  'dash.visa_alerts': 'ملفات تأشيرات تحتاج متابعة', 'dash.open': 'فتح',
 };
 
 export type TKey = Key;
@@ -97,4 +97,4 @@ export function t(lang: Lang, key: Key, vars?: Record<string, string | number>):
 // For keys built at runtime (statuses, roles, nav hrefs)
 export const tk = (lang: Lang, key: string, vars?: Record<string, string | number>) => (key in en ? t(lang, key as Key, vars) : key);
 export const missingArabic = () => (Object.keys(en) as Key[]).filter((k) => !(k in ar));
-export const locale = (l: Lang) => (l === 'ar' ? 'ar-EG' : 'en-GB');
+export const locale = (l: Lang) => (l === 'ar' ? 'ar-EG-u-nu-latn' : 'en-GB');

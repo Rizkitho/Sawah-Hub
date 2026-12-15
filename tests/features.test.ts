@@ -100,10 +100,10 @@ const base = { status: 'submitted', returned_to: null, submitted_at: null as str
     assert.equal(r.rows.find((x) => x.user_name === 'Omar')!.first_activity_at, '2026-12-15T07:40:00.000Z'); assert.equal(r.warnings.length, 1);
     assert.deepEqual(parseActivity('Name,Time\nx,1', '2026-12-15').missing, ['User', 'First Activity']);
   });
-  await t('i18n: every English string has Egyptian Arabic, vars substitute, fallback', () => {
+  await t('i18n: every English string has standard Arabic, vars substitute, fallback', () => {
     assert.deepEqual(missingArabic(), []);
     assert.equal(tr('ar', 'clock.running_late', { n: 12 }), 'متأخر: 12 دقيقة'); assert.equal(tr('en', 'clock.running_late', { n: 12 }), 'Running late: 12 min');
-    assert.equal(tk('ar', 'case.booked'), 'الميعاد اتحجز: بلّغ العميل'); assert.equal(tk('ar', 'not.a.key'), 'not.a.key');
+    assert.equal(tk('ar', 'case.booked'), 'تم حجز الموعد: أبلغ العميل'); assert.equal(tk('ar', 'not.a.key'), 'not.a.key');
   });
   await t('translator: cache key follows content; uses claude-haiku-4-5', () => {
     assert.equal(TRANSLATE_MODEL, 'claude-haiku-4-5');

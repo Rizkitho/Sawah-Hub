@@ -20,3 +20,8 @@ body { @apply bg-bg text-fg antialiased; }
 .md a { @apply text-brand-deep underline; } .md hr { @apply my-4 border-line; }
 .md table { @apply my-3 w-full border-collapse text-start; } .md th,.md td { @apply border border-line px-2 py-1; }
 .md code { @apply rounded bg-line/60 px-1; } .md blockquote { @apply border-s-4 border-brand ps-3 text-muted; }
+
+/* Arabic: hide the page until ArabicDom has swapped the English text in, so it never flashes.
+   If the script fails, the page shows anyway after 1.5 s. */
+@keyframes ar-reveal { to { visibility: visible; } }
+html[lang='ar']:not(.ar-ready) body { visibility: hidden; animation: ar-reveal 0s 1.5s forwards; }

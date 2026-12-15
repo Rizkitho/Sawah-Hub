@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts && tsx tests/ai-provider.test.ts && tsx tests/daily-sheet.test.ts && tsx tests/dashboard.test.ts",
+    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts && tsx tests/ai-provider.test.ts && tsx tests/daily-sheet.test.ts && tsx tests/dashboard.test.ts && tsx tests/arabic.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

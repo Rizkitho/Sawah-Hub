@@ -84,7 +84,7 @@ export function ChatRoom({ channelId, myId, initial, people, canPost, cases, pla
               <div className={`max-w-[85%] space-y-2 rounded-lg px-3 py-2 text-sm ${mine ? 'bg-brand/20' : 'bg-bg'}`}>
                 <div className="flex flex-wrap items-baseline gap-2 text-xs text-muted"><b className="text-fg">{mine ? 'You' : who?.name ?? 'Unknown'}</b>{!mine && who && <span>{who.role}</span>}<span>{when(m.created_at)}</span></div>
                 {m.case_ref && m.case_id && <Link href={`/visa-cases/${m.case_id}`} className="inline-block rounded border border-line px-2 py-0.5 text-xs text-brand-deep underline">Case {m.case_ref}</Link>}
-                {m.body && <p className="whitespace-pre-wrap break-words">{m.body}</p>}
+                {m.body && <p translate="no" className="whitespace-pre-wrap break-words">{m.body}</p>}
                 {translate && m.body && !mine && <TranslateButton type="message" id={m.id} compact />}
                 {m.attachments.length > 0 && <div className="flex flex-wrap gap-2">{m.attachments.map((a) => <Attachment key={a.path} a={a} url={urls[a.path]} />)}</div>}
               </div>

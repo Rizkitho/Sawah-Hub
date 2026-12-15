@@ -4,6 +4,7 @@ import { ThemeProvider } from 'next-themes';
 import { getBrand } from '@/lib/auth';
 import { getLang } from '@/lib/lang';
 import { dirOf } from '@/lib/i18n';
+import { ArabicDom } from '@/components/ArabicDom';
 
 export async function generateMetadata(): Promise<Metadata> {
   const b = await getBrand();
@@ -18,6 +19,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang={lang} dir={dirOf(lang)} suppressHydrationWarning style={style}>
       <body>
         <ThemeProvider attribute="class" defaultTheme="system" enableSystem>{children}</ThemeProvider>
+        {lang === 'ar' && <ArabicDom />}
       </body>
     </html>
   );

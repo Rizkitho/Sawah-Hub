@@ -88,7 +88,7 @@ export default async function BreaksSwaps({ searchParams }: { searchParams: Prom
 
       {isAdmin && (<section className="space-y-3 rounded-lg border border-line bg-surface p-4"><h2 className="font-semibold">Swap settings and audit log</h2>
         <form action={setSwapSetting} className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm"><input type="checkbox" name="on" defaultChecked={requireLeader} /> Require team leader sign-off before a swap changes the roster</label><button className="btn-quiet">Save</button></form>
-        <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{(audit ?? []).map((a: any) => <tr key={a.id} className="border-t border-line"><td className="whitespace-nowrap p-2">{fmt(a.created_at)}</td><td className="p-2">{a.action.replaceAll('_', ' ')}</td><td className="p-2 text-muted">{a.details?.a_user ? `${nm(a.details.a_user)} and ${nm(a.details.b_user)}` : a.details?.to ? `to ${nm(a.details.to)}` : ''}</td></tr>)}{!audit?.length && <tr><td className="p-2 text-muted">No swap activity yet.</td></tr>}</tbody></table></div></section>)}
+        <div className="overflow-x-auto"><table className="w-full text-sm"><tbody>{(audit ?? []).map((a: any) => <tr key={a.id} className="border-t border-line"><td className="whitespace-nowrap p-2">{fmt(a.created_at)}</td><td className="p-2">{a.action.replaceAll('_', ' ')}</td><td className="p-2 text-muted">{a.details?.a_user ? <>{nm(a.details.a_user)} and {nm(a.details.b_user)}</> : a.details?.to ? <>to {nm(a.details.to)}</> : ''}</td></tr>)}{!audit?.length && <tr><td className="p-2 text-muted">No swap activity yet.</td></tr>}</tbody></table></div></section>)}
     </div>
   );
 }

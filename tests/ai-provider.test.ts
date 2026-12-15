@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { aiErrorDetail, aiProvider, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
+import { aiErrorDetail, aiProvider, pickModel, resetModelCache, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
 import { runAssistant, TOOLS } from '../src/lib/ai/assistant';
 import { translateEgyptian } from '../src/lib/ai/translate';
 import { analyzeSnapshot } from '../src/lib/ai/analyze';
@@ -20,15 +20,15 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
   await t('provider: model names per service, Gemini overridable by env', () => {
     assert.equal(modelFor('main', { ANTHROPIC_API_KEY: 'a' }), 'claude-sonnet-4-6');
     assert.equal(modelFor('fast', { ANTHROPIC_API_KEY: 'a' }), 'claude-haiku-4-5');
-    assert.equal(modelFor('main', { GEMINI_API_KEY: 'g' }), 'gemini-flash-latest');
-    assert.equal(modelFor('fast', { GEMINI_API_KEY: 'g' }), 'gemini-flash-lite-latest');
+    assert.equal(modelFor('main', { GEMINI_API_KEY: 'g' }), 'gemini-auto-main');
+    assert.equal(modelFor('fast', { GEMINI_API_KEY: 'g' }), 'gemini-auto-fast');
     assert.equal(modelFor('main', { GEMINI_API_KEY: 'g', GEMINI_MODEL: 'gemini-x' }), 'gemini-x');
   });
   await t('gemini: system prompt, tools and roles are translated; translator uses the fast model', async () => {
     const g = fakeGemini([reply([{ text: '# فرنسا' }])]);
     const out = await translateEgyptian(geminiClient(g.ai, { GEMINI_API_KEY: 'g' }), 'France');
     assert.equal(out, '# فرنسا'); const req = g.seen[0];
-    assert.equal(req.model, 'gemini-flash-lite-latest'); assert.match(req.config.systemInstruction, /Egyptian Arabic/);
+    assert.equal(req.model, 'gemini-flash-lite-latest'); assert.match(req.config.systemInstruction, /Modern Standard Arabic/);
     assert.deepEqual(req.contents, [{ role: 'user', parts: [{ text: '<content>\nFrance\n</content>' }] }]);
     assert.ok(req.config.maxOutputTokens >= 8192); assert.equal(req.config.tools, undefined);
   });
@@ -76,6 +76,24 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
     await assert.rejects(translateEgyptian(geminiClient(fatal, {}), 'x')); assert.equal(bad, 1);
     assert.ok(isTransient({ status: 503 })); assert.ok(!isTransient({ status: 404 }));
     assert.doesNotMatch(aiErrorDetail({ status: 400, message: 'bad url ?key=SECRET123 here' }), /SECRET123/);
+  });
+  await t('model picking: newest stable text Flash; Flash-Lite for the fast tier', () => {
+    const m = ['models/gemini-2.5-flash', 'models/gemini-3.8-flash', 'models/gemini-3.8-flash-lite', 'models/gemini-4-flash-preview', 'models/gemini-3.8-flash-tts', 'models/gemini-3.8-flash-image', 'models/text-embedding-004', 'models/gemini-3.5-pro']
+      .map((name) => ({ name, supportedActions: ['generateContent'] }));
+    assert.equal(pickModel(m, 'main'), 'gemini-3.8-flash'); assert.equal(pickModel(m, 'fast'), 'gemini-3.8-flash-lite');
+    assert.equal(pickModel([{ name: 'models/gemini-3.8-flash', supportedActions: ['generateContent'] }], 'fast'), 'gemini-3.8-flash');
+    assert.equal(pickModel([{ name: 'models/gemini-3.8-flash', supportedActions: ['embedContent'] }], 'main'), null);
+  });
+  await t('gemini: uses the listed model, and re-picks once when a model is retired', async () => {
+    resetModelCache(); let listed = 0; const used: string[] = []; let gone = 'gemini-3.8-flash-lite';
+    const ai = { models: {
+      list: async () => { listed++; const names = listed === 1 ? ['gemini-3.8-flash-lite', 'gemini-3.5-flash-lite'] : ['gemini-3.5-flash-lite'];
+        return (async function* () { for (const n of names) yield { name: `models/${n}`, supportedActions: ['generateContent'] }; })(); },
+      generateContent: async (p: any) => { used.push(p.model); if (p.model === gone) throw Object.assign(new Error(`models/${gone} is not found`), { status: 404 }); return reply([{ text: 'ok' }]); } } };
+    assert.equal(await translateEgyptian(geminiClient(ai, { GEMINI_API_KEY: 'g' }), 'x'), 'ok');
+    assert.deepEqual(used, ['gemini-3.8-flash-lite', 'gemini-3.5-flash-lite']); assert.equal(listed, 2);
+    gone = ''; await translateEgyptian(geminiClient(ai, { GEMINI_API_KEY: 'g' }), 'y'); assert.equal(listed, 2); // cached
+    resetModelCache();
   });
   console.log(`\n${n} AI provider tests passed`);
 })();

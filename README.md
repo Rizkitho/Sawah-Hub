@@ -6,7 +6,7 @@ Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Ta
 | Phase | Pages |
 |---|---|
 | 1 | Login with logo, role-based navigation, night mode, users and roles, branding |
-| 2 | `/services`, `/visa-templates` (Kuwaiti nationals), `/visa-cases` (Sales collection, Visa verification, manager sign-off), `/visa-log` |
+| 2 | `/visa-templates` (Kuwaiti nationals), `/visa-cases` (Sales collection, Visa verification, manager sign-off), `/visa-log` |
 | 3 | `/chat/company`, `/chat/sales`, `/chat/sales-visa` (photos, screenshots, video, files, case links), `/direct-messages` (private) |
 | 4 | `/roster` (live status, historical lookup), `/roster/manage`, `/breaks-swaps` (break approvals, peer swaps, optional team leader sign-off) |
 | 5 | `/daily-submissions`, `/inquiries`, `/performance` (respond.io import, Day/Week/Month/Year comparison), `/performance/sla` |
@@ -102,7 +102,9 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * **respond.io import** needs these 16 columns exactly: User, Team, Conversations Assigned, Conversations Closed, Unique Contacts Closed, Messages Sent, Comments, Average First Response Time, Average First Assignment to First Response Time, Average Response Time, Average Resolution Time, Average First Assignment to Close Time, Average Last Assignment to Close Time, Max Resolution Time, Max First Assignment to Close Time, Max Last Assignment to Close Time. Optional extra columns: Snoozed Chats, Improperly Answered Chats, Mentor Notes. Durations (`HH:MM:SS`, `MM:SS`, `2m 35s`, `1h 5m`, Excel time) are stored as seconds. Importing the same period again replaces it.
 * **Comparisons:** time metrics are better when they go down; team averages are weighted by conversations assigned.
 * **AI:** numbers are computed by the app; the AI only interprets them. The assistant is read-only and limited to fixed lookups.
-* **Demo mode:** without Supabase keys the app opens with sample Services only; other modules ask for the connection.
+* **Demo mode:** without Supabase keys the app opens with sample data only; the modules ask for the connection.
+* **Arabic:** the EN/عربي button switches the whole interface to Modern Standard Arabic, right to left. Shell strings live in `src/lib/i18n.ts`; every other screen string is translated on the page from `src/lib/ar-dict.ts` (`ArabicDom`). User content (chat messages, notes, Markdown) stays as typed. After adding screen text, run `npx tsx scripts/extract-ui-strings.ts --missing` and add the Arabic; `tests/arabic.test.ts` fails until you do.
+* **Services tab:** removed (not needed). The `services` table stays in the database for now.
 
 ## Security notes
 * Everything is enforced by Postgres row-level security first; hiding menu items is only cosmetic.
@@ -110,4 +112,4 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * Anyone with access to your Supabase project or service-role key can read the database, including DMs. Restrict that access.
 
 ## Tests
-`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (289 checks across `rls_check.sh`, `rls_check_phase4_6.sh`, `rls_check_daily_report.sh`, `rls_check_final.sh` and `rls_check_daily_sheet.sh`; run `setup_db.sh` before each). `tests/features.test.ts` covers visa alerts, clock-in, report flags, the workbook, the activity import, Arabic coverage and the seed. `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop. `tests/ai-provider.test.ts` covers the Gemini/Claude switch; `tests/daily-sheet.test.ts` covers the daily sheet rules and Excel layout; `tests/dashboard.test.ts` covers the chart data and target pace.
+`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (289 checks across `rls_check.sh`, `rls_check_phase4_6.sh`, `rls_check_daily_report.sh`, `rls_check_final.sh` and `rls_check_daily_sheet.sh`; run `setup_db.sh` before each). `tests/features.test.ts` covers visa alerts, clock-in, report flags, the workbook, the activity import, Arabic coverage and the seed. `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop. `tests/ai-provider.test.ts` covers the Gemini/Claude switch; `tests/daily-sheet.test.ts` covers the daily sheet rules and Excel layout; `tests/dashboard.test.ts` covers the chart data and target pace; `tests/arabic.test.ts` checks that every screen string has standard Arabic and that no Egyptian dialect is left.

@@ -4,7 +4,7 @@ import { Languages } from 'lucide-react';
 import { Markdown } from './Markdown';
 import { t, type Lang } from '@/lib/i18n';
 
-// One click: explain this item in Egyptian Arabic (cached on the server, so repeat clicks are free).
+// One click: explain this item in standard Arabic (cached on the server, so repeat clicks are free).
 export function TranslateButton({ type, id, lang = 'en', compact }: { type: 'visa_template' | 'visa_case' | 'service' | 'message'; id: string; lang?: Lang; compact?: boolean }) {
   const [state, setState] = useState<{ busy?: boolean; text?: string; error?: string; open?: boolean }>({});
   async function go() {

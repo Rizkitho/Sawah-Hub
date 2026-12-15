@@ -10,7 +10,6 @@ export const CURRENT_PHASE = 6;
 const NOHR: Role[] = ['admin', 'visa_manager', 'team_leader', 'agent', 'management', 'operations'];
 export const NAV: { href: string; label: string; roles: Role[]; phase: number }[] = [
   { href: '/dashboard', label: 'Dashboard', roles: ALL, phase: 1 },
-  { href: '/services', label: 'Services', roles: ALL, phase: 2 },
   { href: '/visa-templates', label: 'Visa templates (Kuwaiti)', roles: ALL, phase: 2 },
   { href: '/visa-cases', label: 'Client visa cases', roles: NOHR, phase: 2 },
   { href: '/visa-log', label: 'Visa operations log', roles: ['admin', 'visa_manager', 'team_leader', 'management', 'operations'], phase: 2 },
