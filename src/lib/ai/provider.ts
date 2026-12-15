@@ -1,0 +1,121 @@
+import Anthropic from '@anthropic-ai/sdk';
+import { GoogleGenAI, type Content, type Part } from '@google/genai';
+import type { AiClient } from './analyze';
+
+// One place that decides which AI service the app talks to.
+// The AI features are written against a small Anthropic-style interface
+// (`messages.create` with text, tool_use and tool_result blocks). When only a
+// Gemini key is set, `geminiClient` translates that interface to Gemini's
+// generateContent API, so the features work unchanged on either service.
+//
+//   ANTHROPIC_API_KEY set  -> Anthropic (takes priority)
+//   GEMINI_API_KEY set     -> Google Gemini
+//   neither                -> AI features are off
+//
+// Gemini model names can be changed without code edits:
+//   GEMINI_MODEL       main model (analysis, assistant, report briefing)
+//   GEMINI_FAST_MODEL  lighter model (Egyptian Arabic translation)
+
+export type AiProvider = 'anthropic' | 'gemini';
+export type ModelTier = 'main' | 'fast';
+
+const GEMINI_DEFAULTS: Record<ModelTier, string> = { main: 'gemini-flash-latest', fast: 'gemini-flash-lite-latest' };
+const ANTHROPIC_MODELS: Record<ModelTier, string> = { main: 'claude-sonnet-4-6', fast: 'claude-haiku-4-5' };
+
+export function aiProvider(env: Record<string, string | undefined> = process.env): AiProvider | null {
+  if (env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (env.GEMINI_API_KEY) return 'gemini';
+  return null;
+}
+
+export function modelFor(tier: ModelTier, env: Record<string, string | undefined> = process.env): string {
+  if (aiProvider(env) === 'gemini') return (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || GEMINI_DEFAULTS[tier];
+  return ANTHROPIC_MODELS[tier];
+}
+
+export const AI_KEY_MISSING = 'AI is off: set GEMINI_API_KEY (or ANTHROPIC_API_KEY) on the server.';
+export const providerLabel = (p: AiProvider | null = aiProvider()) => (p === 'gemini' ? 'Gemini' : p === 'anthropic' ? 'Claude' : 'AI');
+
+/** The client for whichever service is configured, or null when AI is off. */
+export function aiClient(): AiClient | null {
+  const p = aiProvider();
+  if (p === 'anthropic') return new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  if (p === 'gemini') return geminiClient(new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY }));
+  return null;
+}
+
+/** True when the error means the API key itself was rejected. */
+export function isKeyError(e: any): boolean {
+  const s = Number(e?.status ?? e?.code);
+  return s === 401 || s === 403 || /API key not valid|API_KEY_INVALID|PERMISSION_DENIED/i.test(String(e?.message ?? ''));
+}
+export const keyErrorText = () => `The ${providerLabel()} API key was rejected.`;
+/** True when the service is rate limiting us (Gemini's free tier has per-minute and per-day limits). */
+export function isRateLimit(e: any): boolean {
+  return Number(e?.status ?? e?.code) === 429 || /RESOURCE_EXHAUSTED|rate limit|quota/i.test(String(e?.message ?? ''));
+}
+export const RATE_LIMIT_TEXT = 'The AI service is busy or its free daily limit is used up. Try again in a minute, or tomorrow.';
+
+// ---- Gemini adapter -------------------------------------------------------
+
+type GenModels = { generateContent: (p: any) => Promise<any> };
+const REFUSAL = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION', 'IMAGE_SAFETY']);
+
+function toText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (Array.isArray(content)) return content.map((b: any) => (typeof b === 'string' ? b : b?.text ?? '')).join('');
+  return String(content ?? '');
+}
+
+/** Anthropic-style messages -> Gemini contents. Raw Gemini parts kept on blocks (`_part`) are sent back unchanged, which preserves Gemini's thought signatures across tool calls. */
+export function toGeminiContents(messages: any[]): Content[] {
+  const calls = new Map<string, { name: string; gid?: string }>();
+  return messages.map((m): Content => {
+    const role = m.role === 'assistant' ? 'model' : 'user';
+    if (typeof m.content === 'string') return { role, parts: [{ text: m.content }] };
+    const parts: Part[] = (m.content as any[]).map((b): Part => {
+      if (b.type === 'tool_use') calls.set(b.id, { name: b.name, gid: b._part ? b._part.functionCall?.id : b.id });
+      if (b._part) return b._part;
+      if (b.type === 'text') return { text: b.text };
+      if (b.type === 'tool_use') return { functionCall: { id: b.id, name: b.name, args: b.input ?? {} } };
+      if (b.type === 'tool_result') { const c = calls.get(b.tool_use_id); return { functionResponse: { ...(c?.gid ? { id: c.gid } : {}), name: c?.name ?? 'tool', response: { output: toText(b.content) } } }; }
+      return { text: toText(b) };
+    });
+    return { role, parts };
+  });
+}
+
+/** Gemini response -> Anthropic-style { content, stop_reason }. */
+export function fromGeminiResponse(res: any): { content: any[]; stop_reason: string } {
+  const cand = res?.candidates?.[0];
+  if (!cand) return { content: [], stop_reason: res?.promptFeedback?.blockReason ? 'refusal' : 'end_turn' };
+  const content: any[] = []; let calls = 0;
+  (cand.content?.parts ?? []).forEach((p: Part, i: number) => {
+    if (p.functionCall) { calls++; content.push({ type: 'tool_use', id: p.functionCall.id || `call_${i}_${p.functionCall.name}`, name: p.functionCall.name, input: p.functionCall.args ?? {}, _part: p }); }
+    else if (typeof p.text === 'string' && !p.thought) content.push({ type: 'text', text: p.text, _part: p });
+    else content.push({ type: 'other', _part: p }); // thoughts etc.: kept so they can be sent back
+  });
+  const fr = String(cand.finishReason ?? '');
+  const stop_reason = calls ? 'tool_use' : REFUSAL.has(fr) ? 'refusal' : fr === 'MAX_TOKENS' ? 'max_tokens' : 'end_turn';
+  return { content, stop_reason };
+}
+
+export function geminiClient(ai: { models: GenModels }, env: Record<string, string | undefined> = process.env): AiClient {
+  return {
+    messages: {
+      async create(p: any) {
+        // Callers pass the model they would use on Anthropic; map it to the matching Gemini tier.
+        const tier: ModelTier = p.model === ANTHROPIC_MODELS.fast ? 'fast' : 'main';
+        const model = (tier === 'main' ? env.GEMINI_MODEL : env.GEMINI_FAST_MODEL) || GEMINI_DEFAULTS[tier];
+        const config: any = {
+          systemInstruction: p.system,
+          // Gemini counts its internal reasoning against this limit, so give it more room than the visible answer needs.
+          maxOutputTokens: Math.max(8192, (p.max_tokens ?? 1024) * 4),
+        };
+        if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
+        const res = await ai.models.generateContent({ model, contents: toGeminiContents(p.messages), config });
+        return fromGeminiResponse(res);
+      },
+    },
+  };
+}

@@ -1,6 +1,6 @@
 # Sawah Hub
 
-Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Tailwind, Supabase (Auth, Postgres, Realtime, Storage), SheetJS and the Claude API (`claude-sonnet-4-6`). Built for Vercel.
+Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Tailwind, Supabase (Auth, Postgres, Realtime, Storage), SheetJS and Google Gemini (free tier) or the Claude API for the AI features. Built for Vercel.
 
 ## What is in it
 | Phase | Pages |
@@ -12,7 +12,7 @@ Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Ta
 | 5 | `/daily-submissions`, `/inquiries`, `/performance` (respond.io import, Day/Week/Month/Year comparison), `/performance/sla` |
 | 5b | `/daily-submissions/report` (admin only): daily conversation report compared with the sales team's submissions |
 | 6 | AI coaching summary (`/api/ai/analyze-report`), private admin assistant (`/ai-assistant`, `/api/ai/admin-assistant`) |
-| 7 | Visa handover (Visa books the appointment, case returns to the submitting Sales agent, Client Notified, red/amber highlights, today/tomorrow badges); 71 Kuwaiti visa templates seeded; Clock In/Out with punctuality and live "Running late" (`/attendance`); EN / عربي مصري toggle with RTL and the "اشرح / ترجم بالمصري" button (`/api/ai/translate-egyptian`, `claude-haiku-4-5`, cached); admin `/admin/reports` with respond.io activity cross-check, 5-tab Excel export |
+| 7 | Visa handover (Visa books the appointment, case returns to the submitting Sales agent, Client Notified, red/amber highlights, today/tomorrow badges); 71 Kuwaiti visa templates seeded; Clock In/Out with punctuality and live "Running late" (`/attendance`); EN / عربي مصري toggle with RTL and the "اشرح / ترجم بالمصري" button (`/api/ai/translate-egyptian`, cached); admin `/admin/reports` with respond.io activity cross-check, 5-tab Excel export |
 
 ## Setup, step by step
 
@@ -50,7 +50,7 @@ where id = (select id from auth.users where email='you@company.com');
 ```
 
 ### 4. Add your environment variables
-Copy `.env.local.example` to `.env.local` and fill in the four values (Supabase URL, anon key, service role key, Anthropic key).
+Copy `.env.local.example` to `.env.local` and fill in the four values (Supabase URL, anon key, service role key, and an AI key: `GEMINI_API_KEY` or `ANTHROPIC_API_KEY`).
 
 ### 5. Run it locally
 ```bash
@@ -63,7 +63,7 @@ npm test           # optional: parser, comparison and AI-loop tests
 ### 6. Deploy to Vercel
 1. Push this folder to a GitHub repository.
 2. vercel.com > Add New > Project > import the repository. Framework: Next.js (auto-detected).
-3. Add the same four environment variables under Settings > Environment Variables (Production and Preview). Keep `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` as server-only values.
+3. Add the same four environment variables under Settings > Environment Variables (Production and Preview). Keep `SUPABASE_SERVICE_ROLE_KEY` and the AI key as server-only values.
 4. Deploy. Then in Supabase **Authentication > URL Configuration**, set **Site URL** to your Vercel address.
 5. Sign in on the live address with the admin account.
 
@@ -79,7 +79,9 @@ npm test           # optional: parser, comparison and AI-loop tests
 
 The app runs on Vercel at https://sawah-hub.vercel.app (project `sawah-hub`, team `rizk13`), using the Supabase project `smgkpqurlfcqveosgvgd`.
 Every push to `main` deploys to that address automatically; pushes to other branches get a private preview link.
-Environment variables live in Vercel under Settings > Environment Variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `ANTHROPIC_API_KEY`). Changing one needs a redeploy to take effect.
+Environment variables live in Vercel under Settings > Environment Variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and an AI key). Changing one needs a redeploy to take effect.
+
+AI service: with `GEMINI_API_KEY` the app uses Google Gemini (`gemini-flash-latest` for analysis, the assistant and the briefing; `gemini-flash-lite-latest` for translation; override with `GEMINI_MODEL` / `GEMINI_FAST_MODEL`). With `ANTHROPIC_API_KEY` it uses Claude (`claude-sonnet-4-6`, `claude-haiku-4-5`); Anthropic wins if both are set. The switch lives in `src/lib/ai/provider.ts`. Gemini's free tier may use what is sent to improve Google's products, so use it with test data only; a paid Gemini key or an Anthropic key does not have that limit.
 
 ## Daily conversation report (admin only)
 Daily submissions > **Daily conversation report**. Add your own report each day by uploading an `.xlsx` or `.csv` export, or by selecting the cells in Google Sheets or Excel (with the header row), copying and pasting them. Required columns: `User`, `Conversations Assigned`, `Average First Assignment to First Response Time`, `Comment` ("Comments" also works). Durations can be `00:00:48`, `01:10`, `1m 10s` or Excel time values.
@@ -97,7 +99,7 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * **Shift times are Cairo time.** An end time at or before the start means the shift ends the next day.
 * **respond.io import** needs these 16 columns exactly: User, Team, Conversations Assigned, Conversations Closed, Unique Contacts Closed, Messages Sent, Comments, Average First Response Time, Average First Assignment to First Response Time, Average Response Time, Average Resolution Time, Average First Assignment to Close Time, Average Last Assignment to Close Time, Max Resolution Time, Max First Assignment to Close Time, Max Last Assignment to Close Time. Optional extra columns: Snoozed Chats, Improperly Answered Chats, Mentor Notes. Durations (`HH:MM:SS`, `MM:SS`, `2m 35s`, `1h 5m`, Excel time) are stored as seconds. Importing the same period again replaces it.
 * **Comparisons:** time metrics are better when they go down; team averages are weighted by conversations assigned.
-* **AI:** numbers are computed by the app; Claude only interprets them. The assistant is read-only and limited to fixed lookups.
+* **AI:** numbers are computed by the app; the AI only interprets them. The assistant is read-only and limited to fixed lookups.
 * **Demo mode:** without Supabase keys the app opens with sample Services only; other modules ask for the connection.
 
 ## Security notes

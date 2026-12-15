@@ -1,4 +1,4 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { aiClient } from '@/lib/ai/provider';
 import { NextResponse } from 'next/server';
 import { hasSupabase } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
@@ -14,9 +14,9 @@ const err = (error: string, status: number) => NextResponse.json({ error }, { st
 const BRIEF = `You write a short executive briefing for the owner of a travel and visa agency, from a JSON snapshot of staff attendance (hub clock-ins cross-checked with respond.io activity), the visa handover (Sales submits, Visa books appointments, Sales notifies clients) and respond.io chat SLA. Use only the numbers given; do not invent data; say when data is missing. Five to eight short bullet lines in plain English, each starting with "- ": overall picture, punctuality issues by name, handover speed and overdue cases, chat SLA, then two or three concrete actions. No markdown headings.`;
 
 async function briefing(snapshot: unknown): Promise<string | null> {
-  if (!process.env.ANTHROPIC_API_KEY) return null;
+  const client = aiClient(); if (!client) return null;
   try {
-    const res = await new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }).messages.create({ model: MODEL, max_tokens: 1200, system: BRIEF, messages: [{ role: 'user', content: JSON.stringify(snapshot) }] });
+    const res = await client.messages.create({ model: MODEL, max_tokens: 1200, system: BRIEF, messages: [{ role: 'user', content: JSON.stringify(snapshot) }] });
     if (res.stop_reason === 'refusal') return null;
     return (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('').trim() || null;
   } catch (e: any) { console.error('report briefing failed', e?.status, e?.message); return null; }

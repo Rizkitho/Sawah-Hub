@@ -1,9 +1,9 @@
-import Anthropic from '@anthropic-ai/sdk';
+import { AI_KEY_MISSING, aiClient, isKeyError, isRateLimit, keyErrorText, modelFor, RATE_LIMIT_TEXT } from '@/lib/ai/provider';
 import { NextResponse } from 'next/server';
 import { hasSupabase } from '@/lib/supabase/env';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { MAX_SOURCE_CHARS, TRANSLATE_MODEL, cacheKey, caseText, isSourceType, serviceText, templateText, translateEgyptian, type SourceType } from '@/lib/ai/translate';
+import { MAX_SOURCE_CHARS, cacheKey, caseText, isSourceType, serviceText, templateText, translateEgyptian, type SourceType } from '@/lib/ai/translate';
 
 export const runtime = 'nodejs'; export const maxDuration = 60;
 const err = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -34,18 +34,18 @@ export async function POST(req: Request) {
   const text = await sourceText(sb, body.type, body.id); if (!text) return err('That item was not found or you cannot open it.', 404);
   if (text.length > MAX_SOURCE_CHARS) return err('This item is too long to translate in one go.', 413);
   if (!process.env.SUPABASE_SERVICE_ROLE_KEY) return err('SUPABASE_SERVICE_ROLE_KEY is not set on the server.', 503);
-  const admin = createAdminClient(); const key = cacheKey(body.type, body.id, text);
+  const admin = createAdminClient(); const model = modelFor('fast'); const key = cacheKey(body.type, body.id, text, model);
   const { data: hit } = await admin.from('ai_translations').select('translated').eq('cache_key', key).maybeSingle();
   if (hit) return NextResponse.json({ text: hit.translated, cached: true });
-  if (!process.env.ANTHROPIC_API_KEY) return err('ANTHROPIC_API_KEY is not set on the server.', 503);
+  const client = aiClient(); if (!client) return err(AI_KEY_MISSING, 503);
   try {
-    const out = await translateEgyptian(new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY }), text);
-    await admin.from('ai_translations').upsert({ cache_key: key, source_type: body.type, source_id: body.id, translated: out, model: TRANSLATE_MODEL, created_by: user.id });
+    const out = await translateEgyptian(client, text);
+    await admin.from('ai_translations').upsert({ cache_key: key, source_type: body.type, source_id: body.id, translated: out, model, created_by: user.id });
     return NextResponse.json({ text: out, cached: false });
   } catch (e: any) {
     if (e?.code === 'refusal') return err('The AI declined to translate this item.', 422);
-    if (e instanceof Anthropic.AuthenticationError) return err('The Anthropic API key was rejected.', 502);
-    if (e instanceof Anthropic.RateLimitError) return err('The AI service is busy. Try again in a minute.', 429);
+    if (isKeyError(e)) return err(keyErrorText(), 502);
+    if (isRateLimit(e)) return err(RATE_LIMIT_TEXT, 429);
     console.error('translate-egyptian failed', e?.status, e?.message);
     return err('The AI service could not translate this right now. Try again in a moment.', 502);
   }

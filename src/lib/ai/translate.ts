@@ -9,7 +9,7 @@ export const isSourceType = (v: unknown): v is SourceType => typeof v === 'strin
 export const MAX_SOURCE_CHARS = 24000;
 
 // Cache key changes whenever the content changes, so edits never serve a stale translation.
-export const cacheKey = (type: SourceType, id: string, text: string) => createHash('sha256').update(`${TRANSLATE_MODEL}\n${type}\n${id}\n${text}`).digest('hex');
+export const cacheKey = (type: SourceType, id: string, text: string, model: string = TRANSLATE_MODEL) => createHash('sha256').update(`${model}\n${type}\n${id}\n${text}`).digest('hex');
 
 const lines = (...xs: (string | null | undefined | false)[]) => xs.filter((x) => x && String(x).trim()).join('\n');
 export function templateText(r: any): string {

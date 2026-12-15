@@ -7,11 +7,12 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts",
+    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts && tsx tests/ai-provider.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@google/genai": "^3.9.0",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
     "lucide-react": "^0.468.0",
