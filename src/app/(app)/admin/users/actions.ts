@@ -17,6 +17,7 @@ export async function createUser(fd: FormData) {
   if (!email || !full_name) back('error', 'Name and email are required.');
   if (password.length < 8) back('error', 'Temporary password must be at least 8 characters.');
   if (!ROLES.includes(role as never) || !DEPTS.includes(department as never)) back('error', 'Invalid role or department.');
+  if (role === 'team_leader' && department === 'visa') back('error', 'The Visa team has no team leader role. Use Agent or Visa Supervisor (visa_manager).');
   const { error } = await createAdminClient().auth.admin.createUser({
     email, password, email_confirm: true, user_metadata: { full_name, role, department },
   });
@@ -31,6 +32,7 @@ export async function updateUser(fd: FormData) {
   const me = await requireAdmin();
   const id = String(fd.get('id'));
   const role = String(fd.get('role')); const department = String(fd.get('department'));
+  if (role === 'team_leader' && department === 'visa') back('error', 'The Visa team has no team leader role. Use Agent or Visa Supervisor (visa_manager).');
   const is_active = fd.get('is_active') === 'on';
   const respond_agent_name = String(fd.get('respond_agent_name') ?? '').trim() || null;
   if (id === me.id && (role !== 'admin' || !is_active)) back('error', 'You cannot demote or deactivate your own admin account.');

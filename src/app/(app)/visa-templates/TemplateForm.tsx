@@ -1,8 +1,10 @@
 import Link from 'next/link';
 import { itemsText, type Item } from '@/lib/checklist';
 import { saveTemplate } from './actions';
+import { AVAILABILITY, AVAIL_UI, REGIONS, REGION_LABEL } from '@/lib/visa-template-meta';
 
-type T = { id: string; country: string; visa_type: string; processing_time: string; photo_specs: string; processing_notes: string; checklist: Item[]; is_active: boolean };
+type T = { id: string; country: string; visa_type: string; processing_time: string; photo_specs: string; processing_notes: string; checklist: Item[]; is_active: boolean;
+  region?: string; availability?: string; appointment_fee?: string; embassy_fee?: string; submission_centre?: string };
 export function TemplateForm({ t, countries }: { t?: T; countries: string[] }) {
   const items = t?.checklist ?? [];
   return (
@@ -14,7 +16,14 @@ export function TemplateForm({ t, countries }: { t?: T; countries: string[] }) {
           <datalist id="countries">{countries.map((c) => <option key={c} value={c} />)}</datalist></label>
         <label className="block text-sm">Visa type<input name="visa_type" required defaultValue={t?.visa_type} placeholder="e.g. Tourist short stay" className="field mt-1" /></label>
       </div>
-      <label className="block text-sm">Processing time<input name="processing_time" defaultValue={t?.processing_time} placeholder="e.g. 15-30 days" className="field mt-1" /></label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block text-sm">Region<select name="region" defaultValue={t?.region ?? 'other'} className="field mt-1">{REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}</select></label>
+        <label className="block text-sm">Availability<select name="availability" defaultValue={t?.availability ?? 'available'} className="field mt-1">{AVAILABILITY.map((a) => <option key={a} value={a}>{AVAIL_UI[a].label}</option>)}</select></label>
+        <label className="block text-sm">Processing time<input name="processing_time" defaultValue={t?.processing_time} placeholder="e.g. 15-30 days" className="field mt-1" /></label>
+        <label className="block text-sm">Submission centre<input name="submission_centre" defaultValue={t?.submission_centre} placeholder="e.g. VFS Global Kuwait" className="field mt-1" /></label>
+        <label className="block text-sm">Appointment / service fee<input name="appointment_fee" defaultValue={t?.appointment_fee} placeholder="e.g. 9 KWD" className="field mt-1" /></label>
+        <label className="block text-sm">Embassy / visa fee<input name="embassy_fee" defaultValue={t?.embassy_fee} placeholder="e.g. 80 EUR" className="field mt-1" /></label>
+      </div>
       <label className="block text-sm">Required documents (one per line; add (optional) at the end of optional ones)
         <textarea name="docs" rows={8} defaultValue={itemsText(items, 'document')} className="field mt-1" /></label>
       <label className="block text-sm">Photos required (one per line)<textarea name="photos" rows={2} defaultValue={itemsText(items, 'photo')} className="field mt-1" /></label>

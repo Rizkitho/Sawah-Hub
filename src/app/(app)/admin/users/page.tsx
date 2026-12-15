@@ -17,6 +17,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   return (
     <div className="space-y-6">
       <h1 className="text-2xl font-semibold">Users & roles</h1>
+      <p className="text-sm text-muted">The Visa team is Visa Agents (role Agent, department Visa) and the Visa Supervisor (visa_manager). Team leader is not available for Visa.</p>
       {sp.ok && <p role="status" className="rounded-md border border-ok/40 bg-ok/10 p-3 text-sm">{sp.ok}</p>}
       {sp.error && <p role="alert" className="rounded-md border border-bad/40 bg-bad/10 p-3 text-sm">{sp.error}</p>}
 

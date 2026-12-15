@@ -12,9 +12,9 @@ export default async function NewCase({ searchParams }: { searchParams: Promise<
   const p = await requireProfile(); if (!canStartCase(p)) redirect('/visa-cases');
   if (!hasSupabase()) return <DemoNotice text="Demo mode: client visa cases need your Supabase connection." />;
   const sp = await searchParams; const supabase = await createClient();
-  const { data: t } = sp.template ? await supabase.from('visa_requirements').select('id,country,visa_type,checklist').eq('id', sp.template).eq('is_active', true).maybeSingle() : { data: null };
+  const { data: t } = sp.template ? await supabase.from('visa_requirements').select('id,country,visa_type,checklist').eq('id', sp.template).eq('is_active', true).eq('availability', 'available').maybeSingle() : { data: null };
   if (!t) {
-    const { data } = await supabase.from('visa_requirements').select('id,country,visa_type').eq('is_active', true).order('country');
+    const { data } = await supabase.from('visa_requirements').select('id,country,visa_type').eq('is_active', true).eq('availability', 'available').order('country');
     return (<div className="max-w-xl space-y-3"><h1 className="text-2xl font-semibold">Start Client Visa Case</h1><p className="text-muted">Choose the country and visa type:</p>
       {(data ?? []).map((x: any) => <Link key={x.id} href={`/visa-cases/new?template=${x.id}`} className="block rounded-lg border border-line bg-surface p-3 hover:border-brand">{x.country}: {x.visa_type}</Link>)}
       {!data?.length && <p className="text-muted">No templates yet. Ask a manager to add one.</p>}</div>);

@@ -36,7 +36,7 @@ export default async function ChatPage({ params }: { params: Promise<{ slug: str
       <div><h1 className="text-2xl font-semibold">{meta.label}</h1><p className="text-sm text-muted">{meta.desc}</p></div>
       {tabs}
       <ChatRoom key={id} channelId={id} myId={p.id} initial={((rows ?? []) as Msg[]).reverse()} people={people} canPost={Boolean(canPost)}
-        cases={(cs ?? []).map((c: any) => ({ id: c.id, label: `VC-${c.case_no} ${c.client_name}` }))} placeholder={`Message ${meta.label}`} />
+        cases={(cs ?? []).map((c: any) => ({ id: c.id, label: `VC-${c.case_no} ${c.client_name}` }))} placeholder={`Message ${meta.label}`} translate />
     </div>
   );
 }

@@ -12,6 +12,7 @@ Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Ta
 | 5 | `/daily-submissions`, `/inquiries`, `/performance` (respond.io import, Day/Week/Month/Year comparison), `/performance/sla` |
 | 5b | `/daily-submissions/report` (admin only): daily conversation report compared with the sales team's submissions |
 | 6 | AI coaching summary (`/api/ai/analyze-report`), private admin assistant (`/ai-assistant`, `/api/ai/admin-assistant`) |
+| 7 | Visa handover (Visa books the appointment, case returns to the submitting Sales agent, Client Notified, red/amber highlights, today/tomorrow badges); 71 Kuwaiti visa templates seeded; Clock In/Out with punctuality and live "Running late" (`/attendance`); EN / عربي مصري toggle with RTL and the "اشرح / ترجم بالمصري" button (`/api/ai/translate-egyptian`, `claude-haiku-4-5`, cached); admin `/admin/reports` with respond.io activity cross-check, 5-tab Excel export and Google Sheets |
 
 ## Setup, step by step
 
@@ -33,6 +34,9 @@ Open each file from `supabase/migrations/`, paste it into the SQL Editor and run
 | 7 | `0007_submissions_inquiries_performance.sql` | submissions, inquiries, respond.io data |
 | 8 | `0008_ai.sql` | AI evaluations and assistant log |
 | 9 | `0009_daily_conversation_report.sql` | admin-only daily conversation report |
+| 10 | `0010_visa_handover_statuses.sql` | **run on its own, before 0011**: adds the `booked` and `client_notified` statuses |
+| 11 | `0011_handover_attendance_translations_reports.sql` | visa handover, no Visa team leader, attendance, translation cache, respond.io activity log |
+| 12 | `0012_seed_kuwaiti_visa_templates.sql` | the 71 Kuwaiti visa templates (safe to re-run; regenerate with `node scripts/gen-visa-seed.mjs`) |
 
 Afterwards check **Storage**: you should see four buckets, all private except `branding`: `branding`, `visa-docs`, `case-files`, `chat-media`. Check **Database > Publications > supabase_realtime**: `messages`, `shifts`, `break_requests`, `shift_swaps`, `inquiries`, `inquiry_messages` should be listed (the migrations add them).
 
@@ -75,6 +79,11 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * The page compares your **Conversations Assigned** with the sales team's **chats handled** for the same date (team total and agent by agent, "matches" = within 10%), shows sales added, flags agents with no daily submission, and shows the first-response time against the previous saved report (lower is better). Rows for other departments or unmatched users are listed separately.
 * The data is private to the admin account (database rule), and every import is audit-logged.
 
+## Reports center notes
+- The respond.io activity log is uploaded per day on `/admin/reports` with the columns **User**, **First Activity** and optional **Last Activity** (Cairo time). Without it, only hub clock-ins are reported.
+- CSAT is not in the respond.io export, so it is not in the report.
+- Google Sheets: set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` and `GOOGLE_SHARE_WITH` (see `.env.local.example`). Without them, the page offers copy-and-paste tabs for a new Google Sheet.
+
 ## Rules worth knowing
 * **Direct messages are private.** Only the two people can read a thread (database rule). Admins have only an audited review (`/direct-messages/review`): a written reason is required and every use is logged. The AI assistant and any future search cannot reach DMs.
 * **Breaks** go only to a team leader of that department who is currently in shift (or an admin). **Swaps** change the roster when the colleague accepts, or after team leader sign-off if the admin setting is on. Both are recorded.
@@ -90,4 +99,4 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 * Anyone with access to your Supabase project or service-role key can read the database, including DMs. Restrict that access.
 
 ## Tests
-`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (188 checks across `rls_check.sh`, `rls_check_phase4_6.sh` and `rls_check_daily_report.sh`). `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop.
+`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (252 checks across `rls_check.sh`, `rls_check_phase4_6.sh`, `rls_check_daily_report.sh` and `rls_check_final.sh`; run `setup_db.sh` before each). `tests/features.test.ts` covers visa alerts, clock-in, report flags, the workbook, the activity import, Arabic coverage and the seed. `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop.

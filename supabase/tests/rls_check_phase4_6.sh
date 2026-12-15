@@ -10,7 +10,7 @@ TL=00000000-0000-0000-0000-000000000010; TLV=00000000-0000-0000-0000-00000000001
 OPS=00000000-0000-0000-0000-000000000013; MG=00000000-0000-0000-0000-000000000014
 mk $A a@x 'Mohamed Rizk' admin management; mk $S s@x 'Sara Ahmed' agent sales; mk $V v@x 'Youssef Ali' agent visa
 mk $M m@x 'Mariam Al-Qattan' visa_manager visa; mk $H h@x 'Nour Hassan' hr hr; mk $S2 s2@x 'Omar Sales' agent sales
-mk $TL tl@x 'Tala Leader' team_leader sales; mk $TLV tlv@x 'Tariq Visa Lead' team_leader visa; mk $TLOFF tlo@x 'Off Leader' team_leader sales
+mk $TL tl@x 'Tala Leader' team_leader sales; mk $TLV tlv@x 'Tariq Ops Lead' team_leader operations; mk $TLOFF tlo@x 'Off Leader' team_leader sales
 mk $OPS o@x 'Layla Ops' operations operations; mk $MG mg@x 'Khaled Mgmt' management management
 NOWC="(now() at time zone 'Africa/Cairo')"
 sh(){ # user dept label start_offset_hours len_hours  (by admin)
@@ -23,7 +23,7 @@ chk "operations creates visa shift" "$(as $OPS "insert into shifts(user_id,depar
 r=$(as $OPS "insert into shifts(user_id,department,shift_date,shift_label,start_time,end_time) values ('$V','visa',current_date+31,'Dup','12:00','20:00')"); has "overlapping shift for same person blocked" "$r" "shifts_no_overlap"
 chk "overnight shift ends next day" "$(adm "insert into shifts(user_id,department,shift_date,shift_label,start_time,end_time) values ('$A','management','2030-01-10','Night','22:00','06:00') returning (end_at - start_at)")" "08:00:00"
 adm "delete from shifts" >/dev/null
-SHS=$(sh $S sales Morning -1 6); SHTL=$(sh $TL sales Morning -1 6); SHV=$(sh $V visa Morning -2 6); SHTLV=$(sh $TLV visa Morning -1 6); SHM=$(sh $M visa Morning -1 6)
+SHS=$(sh $S sales Morning -1 6); SHTL=$(sh $TL sales Morning -1 6); SHV=$(sh $V visa Morning -2 6); SHTLV=$(sh $TLV operations Morning -1 6); SHM=$(sh $M visa Morning -1 6)
 SHOFF=$(sh $TLOFF sales Morning -7 2)
 chk "is_on_shift true for current shift" "$(as $S "select is_on_shift('$S')")" t
 chk "is_on_shift false after shift ended" "$(as $S "select is_on_shift('$TLOFF')")" f
@@ -47,7 +47,7 @@ chk "on-shift sales TL approves" "$(adm "select status from break_requests where
 chk "active_breaks shows agent on break" "$(as $A "select count(*) from active_breaks() where user_id='$S'")" 1
 as $S "select end_break('$BR')" >/dev/null; chk "agent ends break" "$(adm "select status from break_requests where id='$BR'")" ended
 chk "no longer on break" "$(as $A "select count(*) from active_breaks()")" 0
-BV=$(as $V "select request_break(20,'lunch')" | tail -1); as $TLV "select decide_break('$BV',false,'busy now')" >/dev/null
+BV=$(as $V "select request_break(20,'lunch')" | tail -1); as $M "select decide_break('$BV',false,'busy now')" >/dev/null
 chk "visa TL on shift can deny" "$(adm "select status from break_requests where id='$BV'")" denied
 chk "history lookup flags break time" "$(as $A "select was_on_break from roster_at(($NOWC)::timestamp) where user_id='$S'")" f
 BR2=$(as $S "select request_break(30,'x')" | tail -1); as $S "select cancel_break('$BR2')" >/dev/null; chk "requester cancels pending" "$(adm "select status from break_requests where id='$BR2'")" cancelled

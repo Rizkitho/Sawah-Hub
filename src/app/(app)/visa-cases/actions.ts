@@ -28,7 +28,13 @@ export async function startCase(fd: FormData) {
 }
 export async function submitToVisa(fd: FormData) { await call(s(fd, 'id'), 'submit_to_visa', { p_case: s(fd, 'id'), p_missing_note: s(fd, 'note') || null }, 'Sent to the Visa team.'); }
 export async function claimCase(fd: FormData) { await call(s(fd, 'id'), 'claim_case', { p_case: s(fd, 'id') }, 'Processing started. Verify each item below.'); }
-export async function finishCase(fd: FormData) { await call(s(fd, 'id'), 'finish_visa_application', { p_case: s(fd, 'id') }, 'Sent to the Visa manager for review.'); }
+export async function finishCase(fd: FormData) {
+  const id = s(fd, 'id');
+  if (!s(fd, 'date') || !s(fd, 'time')) to(id, 'error', 'Enter the appointment date and time before finishing.');
+  await call(id, 'finish_visa_application', { p_case: id, p_date: s(fd, 'date'), p_time: s(fd, 'time'), p_ref: s(fd, 'ref') || null, p_notes: s(fd, 'notes') || null },
+    'Appointment saved. The case went back to the Sales agent who submitted it.');
+}
+export async function markClientNotified(fd: FormData) { await call(s(fd, 'id'), 'mark_client_notified', { p_case: s(fd, 'id') }, 'Marked as client notified.'); }
 export async function reviewCase(fd: FormData) {
   const d = s(fd, 'decision');
   await call(s(fd, 'id'), 'review_case', { p_case: s(fd, 'id'), p_decision: d, p_note: s(fd, 'note') || null }, d === 'approve' ? 'Case approved and signed off.' : 'Case returned with your notes.');

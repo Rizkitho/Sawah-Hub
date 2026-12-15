@@ -17,12 +17,14 @@ export const NAV: { href: string; label: string; roles: Role[]; phase: number }[
   { href: '/chat', label: 'Chat', roles: ALL, phase: 3 },
   { href: '/direct-messages', label: 'Direct messages', roles: ALL, phase: 3 },
   { href: '/roster', label: 'Roster', roles: ALL, phase: 4 },
+  { href: '/attendance', label: 'Attendance', roles: ALL, phase: 4 },
   { href: '/breaks-swaps', label: 'Breaks & swaps', roles: ALL, phase: 4 },
   { href: '/daily-submissions', label: 'Daily submissions', roles: ALL, phase: 5 },
   { href: '/inquiries', label: 'Inquiries', roles: ALL, phase: 5 },
   { href: '/performance', label: 'Performance', roles: ALL, phase: 6 },
   { href: '/admin/users', label: 'Users & roles', roles: ['admin'], phase: 1 },
   { href: '/admin/branding', label: 'Branding', roles: ['admin'], phase: 1 },
+  { href: '/admin/reports', label: 'Reports center', roles: ['admin'], phase: 6 },
   { href: '/ai-assistant', label: 'AI assistant', roles: ['admin'], phase: 6 },
 ];
 

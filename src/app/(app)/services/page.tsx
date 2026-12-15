@@ -7,10 +7,12 @@ import { ConfirmForm } from '@/components/ConfirmForm';
 import { DemoNotice } from '@/components/DemoNotice';
 import { Flash } from '@/components/Flash';
 import { deleteService } from './actions';
+import { TranslateButton } from '@/components/TranslateButton';
+import { getLang } from '@/lib/lang';
 
 export default async function ServicesPage({ searchParams }: { searchParams: Promise<{ q?: string; cat?: string; ok?: string; error?: string }> }) {
   const p = await requireProfile(); const sp = await searchParams; const edit = canEditServices(p.role);
-  const [cats, services] = await Promise.all([getCategories(), getServices(sp.q, sp.cat, edit)]);
+  const [cats, services, lang] = await Promise.all([getCategories(), getServices(sp.q, sp.cat, edit), getLang()]);
   const groups = new Map<string, typeof services>();
   services.forEach((s) => { const k = s.category_name ?? 'Uncategorized'; groups.set(k, [...(groups.get(k) ?? []), s]); });
   const sorted = [...groups.entries()].sort(([a], [b]) => (a === 'Uncategorized' ? 1 : b === 'Uncategorized' ? -1 : a.localeCompare(b)));
@@ -46,6 +48,7 @@ export default async function ServicesPage({ searchParams }: { searchParams: Pro
                   {s.description && <p className="whitespace-pre-line">{s.description}</p>}
                   {s.pricing_notes && (<div className="rounded-md border-s-4 border-brand bg-bg p-3"><div className="font-medium">Pricing notes</div><p className="whitespace-pre-line text-muted">{s.pricing_notes}</p></div>)}
                   {steps.length > 0 && (<div><div className="mb-1 font-medium">Procedure</div><ol className="list-decimal space-y-1 ps-6">{steps.map((st, i) => <li key={i}>{st}</li>)}</ol></div>)}
+                  {hasSupabase() && <TranslateButton type="service" id={s.id} lang={lang} />}
                   {edit && (
                     <div className="flex gap-2">
                       <Link href={`/services/${s.id}/edit`} className="btn-quiet">Edit</Link>

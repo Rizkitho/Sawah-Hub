@@ -10,7 +10,7 @@ TL=00000000-0000-0000-0000-000000000010; TLV=00000000-0000-0000-0000-00000000001
 OPS=00000000-0000-0000-0000-000000000013; MG=00000000-0000-0000-0000-000000000014
 mk $A a@x 'Mohamed Rizk' admin management; mk $S s@x 'Sara Ahmed' agent sales; mk $V v@x 'Youssef Ali' agent visa
 mk $M m@x 'Mariam Al-Qattan' visa_manager visa; mk $H h@x 'Nour Hassan' hr hr; mk $S2 s2@x 'Omar Sales' agent sales
-mk $TL tl@x 'Tala Leader' team_leader sales; mk $TLV tlv@x 'Tariq Visa Lead' team_leader visa; mk $TLOFF tlo@x 'Off Leader' team_leader sales
+mk $TL tl@x 'Tala Leader' team_leader sales; mk $TLV tlv@x 'Tariq Ops Lead' team_leader operations; mk $TLOFF tlo@x 'Off Leader' team_leader sales
 mk $OPS o@x 'Layla Ops' operations operations; mk $MG mg@x 'Khaled Mgmt' management management
 sh(){ # user dept label start_offset_hours len_hours  (by admin)
  adm "insert into shifts(user_id,department,shift_date,shift_label,start_time,end_time) select '$1','$2',(($NOWC + interval '$4 hours'))::date,'$3',(($NOWC + interval '$4 hours'))::time,(($NOWC + interval '$4 hours' + interval '$5 hours'))::time returning id" | head -1; }

@@ -17,7 +17,7 @@ mk $M m@x 'Mariam Al-Qattan' visa_manager visa; mk $H h@x 'Nour Hassan' hr hr; m
 r=$(as $S "insert into visa_requirements(country,visa_type,checklist) values ('X','Y','[]')"); has "sales agent cannot create templates" "$r" "row-level security"
 TPL='[{"kind":"document","label":"Passport","mandatory":true},{"kind":"document","label":"Old visas","mandatory":false},{"kind":"info","label":"Full address","mandatory":true},{"kind":"photo","label":"Photo","mandatory":true}]'
 as $M "insert into visa_requirements(id,country,visa_type,checklist,photo_specs) values ('11111111-1111-1111-1111-111111111111','Schengen','Tourist','$TPL','35x45')" >/dev/null
-chk "visa manager creates template" "$(adm "select count(*) from visa_requirements")" 1
+chk "visa manager creates template" "$(adm "select count(*) from visa_requirements where id='11111111-1111-1111-1111-111111111111'")" 1
 r=$(adm "update visa_requirements set nationality='Egyptian'"); has "template nationality locked to Kuwaiti" "$r" "check constraint"
 # --- case workflow
 CID=$(as $S "select start_visa_case('11111111-1111-1111-1111-111111111111','Abdullah Al-Mutairi','+965 5551','Salmiya Block 5 St 12',null,null,null)" | tail -1)
@@ -38,27 +38,27 @@ as $S "select submit_to_visa('$CID')" >/dev/null
 chk "status submitted" "$(adm "select status from visa_cases where id='$CID'")" submitted
 chk "visa agent sees case once submitted" "$(as $V "select count(*) from visa_cases")" 1
 r=$(as $S "select tick_item('$IT','sales',false)"); has "sales locked after submit" "$r" "locked"
-r=$(as $V "select finish_visa_application('$CID')"); has "cannot finish before processing starts" "$r" "cannot finish"
+r=$(as $V "select finish_visa_application('$CID', current_date + 5, '10:30', 'VFS-123')"); has "cannot finish before processing starts" "$r" "cannot finish"
 as $V "select claim_case('$CID')" >/dev/null
-r=$(as $V "select finish_visa_application('$CID')"); has "COMPLETION LOCK: finish blocked with unverified items" "$r" "not verified yet"
+r=$(as $V "select finish_visa_application('$CID', current_date + 5, '10:30', 'VFS-123')"); has "COMPLETION LOCK: finish blocked with unverified items" "$r" "not verified yet"
 FIRST=$(adm "select id from visa_case_items where case_id='$CID' order by position limit 1")
 as $V "select tick_item('$FIRST','visa',true)" >/dev/null
-r=$(as $V "select finish_visa_application('$CID')"); has "still blocked after one tick" "$r" "not verified yet"
+r=$(as $V "select finish_visa_application('$CID', current_date + 5, '10:30', 'VFS-123')"); has "still blocked after one tick" "$r" "not verified yet"
 for i in $(adm "select id from visa_case_items where case_id='$CID' and mandatory and visa_done=false"); do as $V "select tick_item('$i','visa',true)" >/dev/null; done
-as $V "select finish_visa_application('$CID')" >/dev/null
-chk "optional item not required: finished" "$(adm "select status from visa_cases where id='$CID'")" pending_review
+as $V "select finish_visa_application('$CID', current_date + 5, '10:30', 'VFS-123')" >/dev/null
+chk "optional item not required: finished and booked" "$(adm "select status from visa_cases where id='$CID'")" booked
 r=$(as $V "select review_case('$CID','approve')"); has "visa agent cannot sign off" "$r" "cannot review"
 r=$(as $S "select review_case('$CID','approve')"); has "sales agent cannot sign off" "$r" "cannot review"
 r=$(as $M "select review_case('$CID','return_sales','x')"); has "return needs real notes" "$r" "correction notes"
 as $M "select review_case('$CID','return_sales','Photo is blurry, recollect')" >/dev/null
 chk "returned to sales" "$(adm "select status||':'||returned_to from visa_cases where id='$CID'")" returned:sales
 as $S "select tick_item('$FIRST','sales',false)" >/dev/null; as $S "select tick_item('$FIRST','sales',true)" >/dev/null
-as $S "select submit_to_visa('$CID')" >/dev/null; as $V "select claim_case('$CID')" >/dev/null; as $V "select finish_visa_application('$CID')" >/dev/null
+as $S "select submit_to_visa('$CID')" >/dev/null; as $V "select claim_case('$CID')" >/dev/null; as $V "select finish_visa_application('$CID', current_date + 5, '10:30', 'VFS-123')" >/dev/null
 as $M "select review_case('$CID','approve','Verified')" >/dev/null
-chk "manager approves" "$(adm "select status from visa_cases where id='$CID'")" approved
+chk "manager verifies a booked case (status stays booked)" "$(adm "select status from visa_cases where id='$CID'")" booked
 chk "reviewer recorded" "$(adm "select reviewed_by from visa_cases where id='$CID'")" $M
 LOG=$(adm "select string_agg(action,',' order by id) from visa_case_log where case_id='$CID'")
-for a in case_created detail_updated item_collected submitted_to_visa visa_processing_started item_verified visa_application_finished return_sales approved_signed_off; do has "log has $a" "$LOG" "$a"; done
+for a in case_created detail_updated item_collected submitted_to_visa visa_processing_started item_verified appointment_booked returned_to_sales_agent return_sales approved_signed_off; do has "log has $a" "$LOG" "$a"; done
 has "log records actor names" "$(adm "select string_agg(distinct actor_name,',') from visa_case_log where case_id='$CID'")" "Mariam Al-Qattan"
 r=$(adm "update visa_case_log set detail='x'"); has "LOG IMMUTABLE: update blocked even for superuser" "$r" "permanent"
 r=$(adm "delete from visa_case_log"); has "LOG IMMUTABLE: delete blocked" "$r" "permanent"

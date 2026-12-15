@@ -4,6 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { parseLines } from '@/lib/checklist';
 import { canEditVisa } from '@/lib/permissions';
+import { isAvailability, isRegion } from '@/lib/visa-template-meta';
 import { createClient } from '@/lib/supabase/server';
 
 const back = (path: string, k: 'ok' | 'error', m: string): never => redirect(`${path}?${k}=${encodeURIComponent(m)}`);
@@ -17,7 +18,9 @@ export async function saveTemplate(fd: FormData) {
   if (!country || !visa_type) back(page, 'error', 'Country and visa type are required.');
   const checklist = [...parseLines(String(fd.get('docs') ?? ''), 'document'), ...parseLines(String(fd.get('photos') ?? ''), 'photo'), ...parseLines(String(fd.get('info') ?? ''), 'info')];
   if (!checklist.length) back(page, 'error', 'Add at least one checklist item.');
-  const row = { country, visa_type, processing_time: s(fd, 'processing_time'), photo_specs: s(fd, 'photo_specs'), processing_notes: String(fd.get('processing_notes') ?? ''), checklist, is_active: fd.get('is_active') === 'on' };
+  const row = { country, visa_type, processing_time: s(fd, 'processing_time'), photo_specs: s(fd, 'photo_specs'), processing_notes: String(fd.get('processing_notes') ?? ''), checklist, is_active: fd.get('is_active') === 'on',
+    region: isRegion(s(fd, 'region')) ? s(fd, 'region') : 'other', availability: isAvailability(s(fd, 'availability')) ? s(fd, 'availability') : 'available',
+    appointment_fee: s(fd, 'appointment_fee'), embassy_fee: s(fd, 'embassy_fee'), submission_centre: s(fd, 'submission_centre') };
   const supabase = await createClient();
   const res = id ? await supabase.from('visa_requirements').update(row).eq('id', id).select('id').single()
                  : await supabase.from('visa_requirements').insert(row).select('id').single();

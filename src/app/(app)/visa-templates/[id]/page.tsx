@@ -11,6 +11,9 @@ import { DemoNotice } from '@/components/DemoNotice';
 import { Flash } from '@/components/Flash';
 import { Markdown } from '@/components/Markdown';
 import { VisaDocs } from '@/components/VisaDocs';
+import { TranslateButton } from '@/components/TranslateButton';
+import { getLang } from '@/lib/lang';
+import { AVAIL_UI, REGION_LABEL, canBook, type Availability, type Region } from '@/lib/visa-template-meta';
 
 const GROUPS: [Kind, string][] = [['document', 'Required documents'], ['photo', 'Photos required'], ['info', 'Client information needed']];
 export default async function TemplateDetail({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ ok?: string }> }) {
@@ -19,7 +22,8 @@ export default async function TemplateDetail({ params, searchParams }: { params:
   const { id } = await params; const sp = await searchParams;
   const { data: t } = await (await createClient()).from('visa_requirements').select('*').eq('id', id).maybeSingle();
   if (!t) notFound();
-  const docs = await getVisaDocs(id); const items = t.checklist as Item[];
+  const [docs, lang] = await Promise.all([getVisaDocs(id), getLang()]); const items = t.checklist as Item[];
+  const av = AVAIL_UI[(t.availability ?? 'available') as Availability];
   return (
     <div className="max-w-3xl space-y-5">
       <Link href="/visa-templates" className="text-sm text-brand-deep underline">All templates</Link>
@@ -29,11 +33,19 @@ export default async function TemplateDetail({ params, searchParams }: { params:
           <p className="mt-1 text-muted">Applicant nationality: <b className="text-fg">Kuwaiti</b>{t.processing_time && <> · Processing time: {t.processing_time}</>}</p>
         </div>
         <div className="flex gap-2">
-          {canStartCase(p) && t.is_active && <Link href={`/visa-cases/new?template=${t.id}`} className="btn">Start Client Visa Case</Link>}
+          {canStartCase(p) && t.is_active && canBook(t.availability) && <Link href={`/visa-cases/new?template=${t.id}`} className="btn">Start Client Visa Case</Link>}
           {canEditVisa(p.role, p.department) && <Link href={`/visa-templates/${t.id}/edit`} className="btn-quiet">Edit template</Link>}
         </div>
       </div>
       <Flash ok={sp.ok} />
+      <div className="flex flex-wrap gap-2 text-sm">
+        <span className={`rounded border px-2 py-0.5 ${av.cls}`}>{av.label}</span>
+        {t.region && <span className="rounded border border-line px-2 py-0.5 text-muted">{REGION_LABEL[t.region as Region]}</span>}
+      </div>
+      {(t.submission_centre || t.appointment_fee || t.embassy_fee) && <dl className="grid gap-3 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-3">
+        {[['Submission centre', t.submission_centre], ['Appointment / service fee', t.appointment_fee], ['Embassy / visa fee', t.embassy_fee]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{v}</dd></div>)}</dl>}
+      {!canBook(t.availability) && <p className="rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{t.availability === 'visa_free' ? 'Kuwaiti nationals do not need a visa here, so there is no case to start.' : t.availability === 'suspended' ? 'Visa processing for this country is suspended. Cases cannot be started.' : 'Applications go through the embassy directly. The team does not book these appointments, so no case is started.'}</p>}
+      <TranslateButton type="visa_template" id={t.id} lang={lang} />
       <section className="space-y-4 rounded-lg border border-line bg-surface p-4">
         {GROUPS.map(([k, title]) => { const L = items.filter((i) => i.kind === k); return L.length ? (
           <div key={k}><h2 className="mb-1 font-medium">{title}</h2>
