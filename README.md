@@ -75,6 +75,12 @@ npm test           # optional: parser, comparison and AI-loop tests
 5. Breaks and swaps: decide whether swaps need team leader sign-off (off by default).
 6. Performance > Import: upload the first respond.io report (a day, week, month or year).
 
+## Live deployment
+
+The app runs on Vercel at https://sawah-hub.vercel.app (project `sawah-hub`, team `rizk13`), using the Supabase project `smgkpqurlfcqveosgvgd`.
+Every push to `main` deploys to that address automatically; pushes to other branches get a private preview link.
+Environment variables live in Vercel under Settings > Environment Variables (`NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, and optionally `ANTHROPIC_API_KEY`). Changing one needs a redeploy to take effect.
+
 ## Daily conversation report (admin only)
 Daily submissions > **Daily conversation report**. Add your own report each day by uploading an `.xlsx` or `.csv` export, or by selecting the cells in Google Sheets or Excel (with the header row), copying and pasting them. Required columns: `User`, `Conversations Assigned`, `Average First Assignment to First Response Time`, `Comment` ("Comments" also works). Durations can be `00:00:48`, `01:10`, `1m 10s` or Excel time values.
 * Rows are matched to accounts by the respond.io name (then by full name). Saving the same date again replaces that day.
