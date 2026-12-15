@@ -5,7 +5,7 @@ import { normalizeStart, prevStart, periodEnd } from '../src/lib/periods';
 import { aggregate, compare, delta, fmtPct, type Metric } from '../src/lib/performance';
 import { parseWorkbook, SPEC } from '../src/lib/respond-import';
 import { buildSnapshot, parseEvaluation, analyzeSnapshot } from '../src/lib/ai/analyze';
-import { runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
+import { BUDGET_MS, runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
 let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.resolve().then(f).then(() => { n++; console.log('PASS', name); }).catch((e) => { console.log('FAIL', name, '\n  ', e.message); process.exitCode = 1; });
 
 (async () => {
@@ -105,7 +105,24 @@ let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.re
   });
   await t('assistant: tool errors are returned to the model, not thrown; loop is bounded', async () => {
     let i = 0; const client = { messages: { create: async () => { i++; return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't' + i, name: 'search_group_messages', input: { channel: 'dm' } }] }; } } };
-    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); assert.equal(i, 8); assert.match(r.answer, /narrower/);
+    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); assert.equal(i, 6); assert.match(r.answer, /narrower/);
+  });
+  await t('assistant: after the time budget the model must answer without more lookups', async () => {
+    const calls: any[] = []; BUDGET_MS.value = -1;
+    const client = { messages: { create: async (p: any) => { calls.push(p); return p.tool_choice?.type === 'none' ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Partial answer.' }] } : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'get_current_roster', input: {} }] }; } } };
+    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); BUDGET_MS.value = 35_000;
+    assert.equal(r.answer, 'Partial answer.'); assert.equal(calls.length, 1); assert.match(calls[0].system, /No more lookups/);
+  });
+  await t('assistant: attendance tool lists who did not clock in and who had no shift', async () => {
+    const rows: Record<string, any[]> = {
+      profiles: [{ id: 'u1', full_name: 'Sara', department: 'sales', is_active: true }, { id: 'u2', full_name: 'Karim', department: 'sales', is_active: true }, { id: 'u3', full_name: 'Omar', department: 'visa', is_active: true }],
+      shifts: [{ id: 's1', user_id: 'u1', department: 'sales', shift_label: 'Morning', start_at: '2026-12-13T07:00:00Z', end_at: '2026-12-13T15:00:00Z' }, { id: 's2', user_id: 'u2', department: 'sales', shift_label: 'Morning', start_at: '2026-12-13T07:00:00Z', end_at: '2026-12-13T15:00:00Z' }],
+      attendance: [{ shift_id: 's1', clocked_in_at: '2026-12-13T07:20:00Z', late_minutes: 20, punctuality: 'late' }],
+    };
+    const sb = { from(tb: string) { const q: any = { select: () => q, eq: () => q, in: () => q, gte: () => q, lte: () => q, lt: () => q, order: () => q, limit: () => q, then: (res: any) => res({ data: rows[tb] ?? [] }) }; return q; } };
+    const out = JSON.parse(await runTool('get_attendance', { from: '2026-12-13', to: '2026-12-14' }, sb));
+    assert.equal(out.shifts_scheduled, 2); assert.deepEqual(out.did_not_clock_in, ['Karim (2026-12-13 Morning)']);
+    assert.equal(out.shifts.find((x: any) => x.name === 'Sara').status, 'late'); assert.deepEqual(out.active_staff_without_a_shift, ['Omar (visa)']);
   });
   console.log(`\n${n} passed`);
 })();

@@ -16,6 +16,8 @@ export const TOOLS = [
   { name: 'get_daily_submissions', description: 'Daily agent submissions (chats handled, sales added, notes) between two dates, aggregated per agent.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
   { name: 'get_inquiries', description: 'Problems and questions employees sent to team leaders or management, with status and reply counts.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'in_progress', 'resolved'] } } } },
   { name: 'get_respond_metrics', description: 'respond.io SLA metrics for a Day, Week, Month or Year period compared with yesterday, last week, last month or last year. Includes per-agent changes.', input_schema: { type: 'object', properties: { period_type: { type: 'string', enum: ['day', 'week', 'month', 'year'] }, date: { type: 'string', description: 'any date inside the period, YYYY-MM-DD' } }, required: ['period_type', 'date'] } },
+  { name: 'get_attendance', description: 'Clock-in records between two Cairo dates: every scheduled shift with who clocked in, when, minutes late, and who did not clock in at all. Also lists active staff who had no shift in the range. Use this for any question about clocking in, lateness, absence or punctuality.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } } },
+  { name: 'get_daily_sheets', description: 'Sales daily sheets between two dates: per agent per day, leads, sold, no reply, follow-ups, incomplete leads, and whether the sheet was submitted.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } } },
   { name: 'get_sla_notes', description: 'Mentor SLA audit entries: snoozed chats, improperly answered chats and mentor notes.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
   { name: 'get_visa_cases', description: 'Client visa cases for Kuwaiti nationals with status and checklist progress.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['collecting', 'submitted', 'processing', 'pending_review', 'returned', 'approved'] }, query: { type: 'string' } } } },
   { name: 'get_case_log', description: 'The full activity log of one visa case by its case number (the digits after VC-).', input_schema: { type: 'object', properties: { case_no: { type: 'number' } }, required: ['case_no'] } },
@@ -71,6 +73,33 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
       const fmt = (v: any) => Object.fromEntries(METRICS.map((m) => [m.label, fmtVal(m.key, v[m.key])]));
       return cap({ period_start: start, compared_with_start: prev, team: Object.fromEntries(METRICS.map((m) => [m.label, { now: fmtVal(m.key, c.team[m.key].cur), before: fmtVal(m.key, c.team[m.key].prev), change_pct: c.team[m.key].delta.pct == null ? null : Math.round(c.team[m.key].delta.pct! * 10) / 10 }])), agents: c.agents.map((a) => ({ name: a.name, team: a.team, now: fmt(a.cur), before: a.prev ? fmt(a.prev) : null })), note: 'For time metrics lower is better.' });
     }
+    case 'get_attendance': {
+      const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -1);
+      // Cairo is UTC+2/+3: widen by a day on each side, then keep shifts whose Cairo start date is in range.
+      const { data: sh } = await sb.from('shifts').select('id,user_id,department,shift_label,start_at,end_at').gte('start_at', `${addDays(from, -1)}T00:00:00Z`).lt('start_at', `${addDays(to, 1)}T23:59:59Z`).order('start_at').limit(600);
+      const day = (t: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(t));
+      const shifts = (sh ?? []).filter((x: any) => day(x.start_at) >= from && day(x.start_at) <= to);
+      const ids = shifts.map((x: any) => x.id);
+      const { data: at } = ids.length ? await sb.from('attendance').select('shift_id,clocked_in_at,clocked_out_at,late_minutes,punctuality').in('shift_id', ids) : { data: [] };
+      const byShift = new Map((at ?? []).map((a: any) => [a.shift_id, a])); const now = Date.now();
+      const rows = shifts.map((x: any) => { const a: any = byShift.get(x.id); return { name: nm(x.user_id), department: x.department, date: day(x.start_at), shift: x.shift_label, start: x.start_at, end: x.end_at,
+        clocked_in: a?.clocked_in_at ?? null, clocked_out: a?.clocked_out_at ?? null, late_minutes: a?.late_minutes ?? null,
+        status: a ? a.punctuality : Date.parse(x.start_at) > now ? 'not_started_yet' : 'did_not_clock_in' }; });
+      const withShift = new Set(shifts.map((x: any) => x.user_id));
+      const { data: act } = await sb.from('profiles').select('id,full_name,department').eq('is_active', true);
+      return cap({ from, to, shifts_scheduled: rows.length, did_not_clock_in: rows.filter((r: any) => r.status === 'did_not_clock_in').map((r: any) => `${r.name} (${r.date} ${r.shift})`),
+        shifts: rows, active_staff_without_a_shift: (act ?? []).filter((p: any) => !withShift.has(p.id)).map((p: any) => `${p.full_name} (${p.department})`) });
+    }
+    case 'get_daily_sheets': {
+      const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -6);
+      const { data: leads } = await sb.from('daily_leads').select('agent_id,work_date,status,follow_up_on,missing_reason,guests,sold_qty,country,source').gte('work_date', from).lte('work_date', to).limit(5000);
+      const { data: sheets } = await sb.from('daily_sheets').select('agent_id,work_date,submitted_at').gte('work_date', from).lte('work_date', to);
+      const sub = new Map((sheets ?? []).map((x: any) => [`${x.agent_id}|${x.work_date}`, x.submitted_at]));
+      const agg = new Map<string, any>();
+      for (const l of leads ?? []) { const k = `${l.agent_id}|${l.work_date}`; const a = agg.get(k) ?? { agent: nm(l.agent_id), date: l.work_date, leads: 0, sold: 0, not_sold: 0, follow_up: 0, no_reply: 0, no_status_yet: 0, submitted: !!sub.get(k) };
+        a.leads++; if (l.status) a[l.status]++; else a.no_status_yet++; agg.set(k, a); }
+      return cap({ from, to, per_agent_day: [...agg.values()].sort((a, b) => (a.date < b.date ? 1 : -1)) });
+    }
     case 'get_sla_notes': {
       const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -29);
       const { data } = await sb.from('sla_audit').select('profile_id,audit_date,snoozed_chats,improper_chats,note').gte('audit_date', from).lte('audit_date', to).order('audit_date', { ascending: false }).limit(100);
@@ -107,12 +136,15 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
 }
 export const assistantSystem = (today: string) => `You are the private operations assistant for the admin of Sawah, a visa and travel services company whose clients are all Kuwaiti nationals. Today is ${today} (Cairo time, UTC+2/+3).
 You can only read data through the provided tools. You cannot change anything. Private direct messages between employees are off limits and not available to you; if asked about them, say so plainly.
-Always use the tools to get facts before answering; never guess numbers or names. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
+Always use the tools to get facts before answering, using as few lookups as possible (one wide date range beats several narrow ones); never guess numbers or names. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
 
+// The route has 60 s on Vercel. After BUDGET_MS of lookups, the model must answer with what it has (no more tools).
+export const BUDGET_MS = { value: 35_000 };
 export async function runAssistant(client: AiClient, sb: any, history: { role: 'user' | 'assistant'; content: string }[], today: string) {
-  const msgs: any[] = history.map((m) => ({ role: m.role, content: m.content })); const used: string[] = [];
-  for (let i = 0; i < 8; i++) {
-    const res = await client.messages.create({ model: MODEL, max_tokens: 1800, system: assistantSystem(today), tools: TOOLS, messages: msgs });
+  const msgs: any[] = history.map((m) => ({ role: m.role, content: m.content })); const used: string[] = []; const t0 = Date.now();
+  for (let i = 0; i < 6; i++) {
+    const last = i === 5 || Date.now() - t0 > BUDGET_MS.value;
+    const res = await client.messages.create({ model: MODEL, max_tokens: 1800, system: assistantSystem(today) + (last ? '\nNo more lookups are possible now: answer from the data you already have, and say what you could not check.' : ''), tools: TOOLS, ...(last ? { tool_choice: { type: 'none' } } : {}), messages: msgs });
     if (res.stop_reason !== 'tool_use') return { answer: (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || 'I have no answer for that.', tools: used };
     msgs.push({ role: 'assistant', content: res.content });
     const results: any[] = [];

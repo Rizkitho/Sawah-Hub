@@ -155,6 +155,7 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
           maxOutputTokens: Math.max(8192, (p.max_tokens ?? 1024) * 4),
         };
         if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
+        if (p.tool_choice?.type === 'none') config.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
         const contents = toGeminiContents(p.messages);
         const run = async (model: string) => {
           // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
