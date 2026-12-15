@@ -38,6 +38,7 @@ Open each file from `supabase/migrations/`, paste it into the SQL Editor and run
 | 11 | `0011_handover_attendance_translations_reports.sql` | visa handover, no Visa team leader, attendance, translation cache, respond.io activity log |
 | 12 | `0012_seed_kuwaiti_visa_templates.sql` | the 71 Kuwaiti visa templates (safe to re-run; regenerate with `node scripts/gen-visa-seed.mjs`) |
 | 13 | `0013_safe_signup.sql` | new accounts get their role only from the server (also turn off public sign-ups: Authentication > Sign In / Providers > Allow new users to sign up) |
+| 14 | `0014_data_api_grants.sql` | gives the app's login roles access to the tables (newer Supabase projects leave this off; row-level security still applies) |
 
 Afterwards check **Storage**: you should see four buckets, all private except `branding`: `branding`, `visa-docs`, `case-files`, `chat-media`. Check **Database > Publications > supabase_realtime**: `messages`, `shifts`, `break_requests`, `shift_swaps`, `inquiries`, `inquiry_messages` should be listed (the migrations add them).
 
