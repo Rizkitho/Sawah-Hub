@@ -2,37 +2,15 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 
-type Sheet = { name: string; rows: (string | number | null)[][] };
-const tsv = (s: Sheet) => s.rows.map((r) => r.map((c) => String(c ?? '').replace(/[\t\n\r]+/g, ' ')).join('\t')).join('\n');
-
-export function ExportBar({ query, google }: { query: string; google: boolean }) {
-  const [ai, setAi] = useState(false); const [busy, setBusy] = useState<string | null>(null); const [msg, setMsg] = useState<string | null>(null);
-  const [tabs, setTabs] = useState<Sheet[] | null>(null); const [copied, setCopied] = useState<string | null>(null);
-  const qs = `${query}${ai ? '&ai=1' : ''}`;
-  async function sendGoogle() {
-    setBusy('google'); setMsg(null);
-    const r = await fetch(`/api/admin/reports/export?${qs}&format=google`); const j = await r.json().catch(() => ({}));
-    setBusy(null);
-    if (r.ok && j.url) { window.open(j.url, '_blank', 'noopener'); setMsg('Google Sheet created and shared with you.'); } else { setMsg(j.error ?? 'Google Sheets export failed.'); await loadTabs(); }
-  }
-  async function loadTabs() {
-    setBusy('copy'); const r = await fetch(`/api/admin/reports/export?${qs}&format=json`); const j = await r.json().catch(() => ({})); setBusy(null);
-    if (r.ok) setTabs(j.sheets); else setMsg(j.error ?? 'Could not prepare the tabs.');
-  }
-  async function copy(s: Sheet) { await navigator.clipboard.writeText(tsv(s)); setCopied(s.name); }
+export function ExportBar({ query }: { query: string }) {
+  const [ai, setAi] = useState(false); const [msg, setMsg] = useState<string | null>(null);
   return (
     <section className="space-y-3 rounded-lg border border-line bg-surface p-4">
       <div className="flex flex-wrap items-center gap-3">
-        <a href={`/api/admin/reports/export?${qs}&format=xlsx`} className="btn" onClick={() => setMsg(ai ? 'Preparing the file with the AI briefing; this can take up to a minute.' : null)}>Download Excel (.xlsx)</a>
-        {google ? <button className="btn-quiet" disabled={!!busy} onClick={sendGoogle}>{busy === 'google' ? 'Sending…' : 'Send to Google Sheets'}</button>
-          : <button className="btn-quiet" disabled={!!busy} onClick={loadTabs}>{busy === 'copy' ? 'Preparing…' : 'Open in Google Sheets (copy tabs)'}</button>}
+        <a href={`/api/admin/reports/export?${query}${ai ? '&ai=1' : ''}`} className="btn" onClick={() => setMsg(ai ? 'Preparing the file with the AI briefing; this can take up to a minute.' : null)}>Download Excel (.xlsx)</a>
         <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ai} onChange={(e) => setAi(e.target.checked)} /> Add AI executive briefing</label>
       </div>
       {msg && <p role="status" className="text-sm text-muted">{msg}</p>}
-      {tabs && <div className="space-y-2 text-sm">
-        <p>Open a <a href="https://sheets.new" target="_blank" rel="noopener noreferrer" className="text-brand-deep underline">new Google Sheet</a>, then copy each tab and paste it into cell A1 of its own tab.</p>
-        <div className="flex flex-wrap gap-2">{tabs.map((s) => <button key={s.name} className="btn-quiet" onClick={() => copy(s)}>{copied === s.name ? `Copied: ${s.name}` : `Copy “${s.name}”`}</button>)}</div>
-      </div>}
     </section>
   );
 }

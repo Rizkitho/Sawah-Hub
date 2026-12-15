@@ -1,5 +1,5 @@
-// Admin reports center: every number is computed here, in plain functions, so the page, the Excel file and
-// Google Sheets always agree. Times are Cairo time unless noted; appointments are Kuwait time.
+// Admin reports center: every number is computed here, in plain functions, so the page and the Excel file
+// always agree. Times are Cairo time unless noted; appointments are Kuwait time.
 import { addDays, normalizeStart } from './periods';
 import { cairoDate, cairoTime, kuwaitDateTime, zonedToUtc } from './tz';
 import { caseAlert, DEFAULT_SLA, type VisaSla } from './visa-alerts';
@@ -207,7 +207,7 @@ export function buildReport(inp: ReportInput): Report {
 function fmtC(iso: string | null) { return iso ? `${cairoDate(iso)} ${cairoTime(iso)}` : ''; }
 const mmss = (s: number | null) => (s == null ? '' : `${Math.floor(s / 60)}m ${String(Math.round(s % 60)).padStart(2, '0')}s`);
 
-// ---------- spreadsheet tabs (arrays of rows) shared by the Excel export and Google Sheets ----------
+// ---------- spreadsheet tabs (arrays of rows) for the Excel export ----------
 export type Sheet = { name: string; rows: (string | number | null)[][] };
 export const SHEET_NAMES = ['Executive Summary', 'Punctuality & Attendance', 'Sales & Visa Performance', 'Visa Cases Ledger', 'Respond_io SLA Breakdown'] as const;
 export function reportSheets(r: Report, briefing?: string | null): Sheet[] {

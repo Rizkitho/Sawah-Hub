@@ -12,7 +12,7 @@ Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Ta
 | 5 | `/daily-submissions`, `/inquiries`, `/performance` (respond.io import, Day/Week/Month/Year comparison), `/performance/sla` |
 | 5b | `/daily-submissions/report` (admin only): daily conversation report compared with the sales team's submissions |
 | 6 | AI coaching summary (`/api/ai/analyze-report`), private admin assistant (`/ai-assistant`, `/api/ai/admin-assistant`) |
-| 7 | Visa handover (Visa books the appointment, case returns to the submitting Sales agent, Client Notified, red/amber highlights, today/tomorrow badges); 71 Kuwaiti visa templates seeded; Clock In/Out with punctuality and live "Running late" (`/attendance`); EN / عربي مصري toggle with RTL and the "اشرح / ترجم بالمصري" button (`/api/ai/translate-egyptian`, `claude-haiku-4-5`, cached); admin `/admin/reports` with respond.io activity cross-check, 5-tab Excel export and Google Sheets |
+| 7 | Visa handover (Visa books the appointment, case returns to the submitting Sales agent, Client Notified, red/amber highlights, today/tomorrow badges); 71 Kuwaiti visa templates seeded; Clock In/Out with punctuality and live "Running late" (`/attendance`); EN / عربي مصري toggle with RTL and the "اشرح / ترجم بالمصري" button (`/api/ai/translate-egyptian`, `claude-haiku-4-5`, cached); admin `/admin/reports` with respond.io activity cross-check, 5-tab Excel export |
 
 ## Setup, step by step
 
@@ -82,7 +82,6 @@ Daily submissions > **Daily conversation report**. Add your own report each day 
 ## Reports center notes
 - The respond.io activity log is uploaded per day on `/admin/reports` with the columns **User**, **First Activity** and optional **Last Activity** (Cairo time). Without it, only hub clock-ins are reported.
 - CSAT is not in the respond.io export, so it is not in the report.
-- Google Sheets: set `GOOGLE_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_PRIVATE_KEY` and `GOOGLE_SHARE_WITH` (see `.env.local.example`). Without them, the page offers copy-and-paste tabs for a new Google Sheet.
 
 ## Rules worth knowing
 * **Direct messages are private.** Only the two people can read a thread (database rule). Admins have only an audited review (`/direct-messages/review`): a written reason is required and every use is logged. The AI assistant and any future search cannot reach DMs.

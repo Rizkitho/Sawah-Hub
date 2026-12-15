@@ -5,7 +5,6 @@ import { cairoToday } from '@/lib/periods';
 import { DEPT_LIST } from '@/lib/roster';
 import { FLAG_LABEL, TF_LABEL, TIMEFRAMES, isTimeframe, resolveRange, type Flag } from '@/lib/reports';
 import { loadReport } from '@/lib/reports-data';
-import { googleConfigured } from '@/lib/google-sheets';
 import { cairoTime } from '@/lib/tz';
 import { ACTION_LABEL } from '@/lib/cases';
 import { DemoNotice } from '@/components/DemoNotice';
@@ -37,7 +36,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
         <label>Agent<select name="agent" defaultValue={sp.agent ?? 'all'} className="field mt-1"><option value="all">All agents</option>{people.map((p) => <option key={p.id} value={p.id}>{p.full_name} ({p.department})</option>)}</select></label>
         <button className="btn">Show</button>
       </form>
-      <ExportBar query={query} google={googleConfigured()} />
+      <ExportBar query={query} />
 
       <section className="space-y-3"><h2 className="text-lg font-semibold">Attendance cross-check</h2>
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-6">
