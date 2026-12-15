@@ -1,0 +1,22 @@
+@tailwind base; @tailwind components; @tailwind utilities;
+:root {
+  --bg: 245 245 244; --surface: 255 255 255; --fg: 23 23 23; --muted: 115 115 115; --line: 228 228 224;
+  --brand: 242 169 0; --brand-fg: 10 10 10; --brand-deep: 185 122 0;
+}
+.dark {
+  --bg: 10 10 10; --surface: 23 23 23; --fg: 245 245 244; --muted: 163 163 163; --line: 48 48 46;
+  --brand-deep: 242 169 0;
+}
+body { @apply bg-bg text-fg antialiased; }
+:focus-visible { outline: 2px solid rgb(var(--brand)); outline-offset: 2px; }
+.btn { @apply inline-flex items-center justify-center rounded-md bg-brand px-3.5 py-2 text-sm font-semibold text-brand-fg hover:brightness-95 disabled:opacity-50; }
+.btn-quiet { @apply inline-flex items-center rounded-md border border-line px-3 py-1.5 text-sm hover:bg-line/40; }
+.field { @apply w-full rounded-md border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted; }
+.md { @apply text-sm leading-relaxed; }
+.md h1,.md h2,.md h3 { @apply mt-4 mb-2 font-semibold; }
+.md h1 { @apply text-xl; } .md h2 { @apply text-lg; }
+.md p { @apply my-2; } .md ul { @apply my-2 list-disc ps-6; } .md ol { @apply my-2 list-decimal ps-6; }
+.md ul:has(input[type=checkbox]) { @apply list-none ps-1; } .md li input { @apply me-2; }
+.md a { @apply text-brand-deep underline; } .md hr { @apply my-4 border-line; }
+.md table { @apply my-3 w-full border-collapse text-start; } .md th,.md td { @apply border border-line px-2 py-1; }
+.md code { @apply rounded bg-line/60 px-1; } .md blockquote { @apply border-s-4 border-brand ps-3 text-muted; }

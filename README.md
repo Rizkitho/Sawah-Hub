@@ -1,1 +1,93 @@
-# Sawah-Hub
+# Sawah Hub
+
+Operations, SLA and team collaboration hub: Next.js (App Router), TypeScript, Tailwind, Supabase (Auth, Postgres, Realtime, Storage), SheetJS and the Claude API (`claude-sonnet-4-6`). Built for Vercel.
+
+## What is in it
+| Phase | Pages |
+|---|---|
+| 1 | Login with logo, role-based navigation, night mode, users and roles, branding |
+| 2 | `/services`, `/visa-templates` (Kuwaiti nationals), `/visa-cases` (Sales collection, Visa verification, manager sign-off), `/visa-log` |
+| 3 | `/chat/company`, `/chat/sales`, `/chat/sales-visa` (photos, screenshots, video, files, case links), `/direct-messages` (private) |
+| 4 | `/roster` (live status, historical lookup), `/roster/manage`, `/breaks-swaps` (break approvals, peer swaps, optional team leader sign-off) |
+| 5 | `/daily-submissions`, `/inquiries`, `/performance` (respond.io import, Day/Week/Month/Year comparison), `/performance/sla` |
+| 5b | `/daily-submissions/report` (admin only): daily conversation report compared with the sales team's submissions |
+| 6 | AI coaching summary (`/api/ai/analyze-report`), private admin assistant (`/ai-assistant`, `/api/ai/admin-assistant`) |
+
+## Setup, step by step
+
+### 1. Create the Supabase project
+1. supabase.com > New project. Keep the database password somewhere safe.
+2. **Authentication > Providers > Email**: turn **off** "Allow new users to sign up". Admins create accounts inside the app.
+
+### 2. Run the migrations (SQL Editor, in this order)
+Open each file from `supabase/migrations/`, paste it into the SQL Editor and run it. Wait for "Success" before the next one.
+
+| Order | File | Note |
+|---|---|---|
+| 1 | `0001_core.sql` | profiles, branding, audit log, channels |
+| 2 | `0002_services_visa.sql` | services and visa documents |
+| 3 | `0003_visa_manager_role.sql` | **run on its own.** Postgres will not use a new role value until it is saved |
+| 4 | `0004_visa_cases.sql` | Kuwaiti templates and the case workflow |
+| 5 | `0005_chat.sql` | chat, attachments, direct messages |
+| 6 | `0006_roster_breaks_swaps.sql` | roster, breaks, swaps |
+| 7 | `0007_submissions_inquiries_performance.sql` | submissions, inquiries, respond.io data |
+| 8 | `0008_ai.sql` | AI evaluations and assistant log |
+| 9 | `0009_daily_conversation_report.sql` | admin-only daily conversation report |
+
+Afterwards check **Storage**: you should see four buckets, all private except `branding`: `branding`, `visa-docs`, `case-files`, `chat-media`. Check **Database > Publications > supabase_realtime**: `messages`, `shifts`, `break_requests`, `shift_swaps`, `inquiries`, `inquiry_messages` should be listed (the migrations add them).
+
+### 3. Create your admin account
+Authentication > Users > Add user (tick **Auto Confirm User**). Then in the SQL Editor:
+```sql
+update profiles set role='admin', department='management', full_name='Mohamed Rizk'
+where id = (select id from auth.users where email='you@company.com');
+```
+
+### 4. Add your environment variables
+Copy `.env.local.example` to `.env.local` and fill in the four values (Supabase URL, anon key, service role key, Anthropic key).
+
+### 5. Run it locally
+```bash
+npm install
+npm run dev        # http://localhost:3000
+npm run typecheck  # optional
+npm test           # optional: parser, comparison and AI-loop tests
+```
+
+### 6. Deploy to Vercel
+1. Push this folder to a GitHub repository.
+2. vercel.com > Add New > Project > import the repository. Framework: Next.js (auto-detected).
+3. Add the same four environment variables under Settings > Environment Variables (Production and Preview). Keep `SUPABASE_SERVICE_ROLE_KEY` and `ANTHROPIC_API_KEY` as server-only values.
+4. Deploy. Then in Supabase **Authentication > URL Configuration**, set **Site URL** to your Vercel address.
+5. Sign in on the live address with the admin account.
+
+### 7. First-day checklist inside the app
+1. Users & roles: create the team. For every agent, fill in **respond.io name** exactly as it appears in the respond.io export (this links imports to accounts).
+2. Branding: upload the logo (a transparent PNG or SVG works best).
+3. Roster > Manage shifts: schedule the week.
+4. Visa templates: add each country (documents, photo specs, client details).
+5. Breaks and swaps: decide whether swaps need team leader sign-off (off by default).
+6. Performance > Import: upload the first respond.io report (a day, week, month or year).
+
+## Daily conversation report (admin only)
+Daily submissions > **Daily conversation report**. Add your own report each day by uploading an `.xlsx` or `.csv` export, or by selecting the cells in Google Sheets or Excel (with the header row), copying and pasting them. Required columns: `User`, `Conversations Assigned`, `Average First Assignment to First Response Time`, `Comment` ("Comments" also works). Durations can be `00:00:48`, `01:10`, `1m 10s` or Excel time values.
+* Rows are matched to accounts by the respond.io name (then by full name). Saving the same date again replaces that day.
+* The page compares your **Conversations Assigned** with the sales team's **chats handled** for the same date (team total and agent by agent, "matches" = within 10%), shows sales added, flags agents with no daily submission, and shows the first-response time against the previous saved report (lower is better). Rows for other departments or unmatched users are listed separately.
+* The data is private to the admin account (database rule), and every import is audit-logged.
+
+## Rules worth knowing
+* **Direct messages are private.** Only the two people can read a thread (database rule). Admins have only an audited review (`/direct-messages/review`): a written reason is required and every use is logged. The AI assistant and any future search cannot reach DMs.
+* **Breaks** go only to a team leader of that department who is currently in shift (or an admin). **Swaps** change the roster when the colleague accepts, or after team leader sign-off if the admin setting is on. Both are recorded.
+* **Shift times are Cairo time.** An end time at or before the start means the shift ends the next day.
+* **respond.io import** needs these 16 columns exactly: User, Team, Conversations Assigned, Conversations Closed, Unique Contacts Closed, Messages Sent, Comments, Average First Response Time, Average First Assignment to First Response Time, Average Response Time, Average Resolution Time, Average First Assignment to Close Time, Average Last Assignment to Close Time, Max Resolution Time, Max First Assignment to Close Time, Max Last Assignment to Close Time. Optional extra columns: Snoozed Chats, Improperly Answered Chats, Mentor Notes. Durations (`HH:MM:SS`, `MM:SS`, `2m 35s`, `1h 5m`, Excel time) are stored as seconds. Importing the same period again replaces it.
+* **Comparisons:** time metrics are better when they go down; team averages are weighted by conversations assigned.
+* **AI:** numbers are computed by the app; Claude only interprets them. The assistant is read-only and limited to fixed lookups.
+* **Demo mode:** without Supabase keys the app opens with sample Services only; other modules ask for the connection.
+
+## Security notes
+* Everything is enforced by Postgres row-level security first; hiding menu items is only cosmetic.
+* `xlsx@0.18.5` (SheetJS from npm) is used to read imports. It is only reachable by admins, and files are limited to 4 MB, but SheetJS publishes a newer release on its own site; consider switching to it (see docs.sheetjs.com, "Installation").
+* Anyone with access to your Supabase project or service-role key can read the database, including DMs. Restrict that access.
+
+## Tests
+`supabase/tests/` holds the Postgres harness used to check the migrations against a mocked Supabase auth/storage (188 checks across `rls_check.sh`, `rls_check_phase4_6.sh` and `rls_check_daily_report.sh`). `tests/unit.test.ts` covers the importer, durations, period maths, comparisons and the AI tool loop.

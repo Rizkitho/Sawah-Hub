@@ -1,0 +1,127 @@
+import { compare, fmtVal, METRICS, type Metric } from '../performance';
+import { normalizeStart, prevStart, isPeriod, isIsoDate, addDays, cairoToday } from '../periods';
+import { statusFor } from '../roster';
+import { MODEL, type AiClient } from './analyze';
+
+// Read-only, whitelisted tools. DMs are never reachable: messages can only be searched in the three group channels.
+export const GROUP_CHANNELS = ['company', 'sales', 'sales_visa'] as const;
+const clean = (q: unknown) => String(q ?? '').replace(/[,()%*\\"']/g, ' ').trim().slice(0, 80);
+const lim = (n: unknown, d: number, max: number) => Math.min(Math.max(Number(n) || d, 1), max);
+const cap = (o: unknown) => { const s = JSON.stringify(o); return s.length > 14000 ? s.slice(0, 14000) + '…[truncated: narrow the question]' : s; };
+
+export const TOOLS = [
+  { name: 'get_current_roster', description: 'Who is in shift right now, on break, upcoming or offline (shift ended), grouped by department. Times are Cairo time.', input_schema: { type: 'object', properties: {} } },
+  { name: 'get_roster_at', description: 'Who was scheduled and working at a given Cairo local date and time, and on which shift.', input_schema: { type: 'object', properties: { local_datetime: { type: 'string', description: 'YYYY-MM-DDTHH:mm in Cairo time' } }, required: ['local_datetime'] } },
+  { name: 'get_break_and_swap_history', description: 'Recent break requests (status, minutes, who approved) and shift swaps.', input_schema: { type: 'object', properties: { days: { type: 'number' } } } },
+  { name: 'get_daily_submissions', description: 'Daily agent submissions (chats handled, sales added, notes) between two dates, aggregated per agent.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'get_inquiries', description: 'Problems and questions employees sent to team leaders or management, with status and reply counts.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'in_progress', 'resolved'] } } } },
+  { name: 'get_respond_metrics', description: 'respond.io SLA metrics for a Day, Week, Month or Year period compared with yesterday, last week, last month or last year. Includes per-agent changes.', input_schema: { type: 'object', properties: { period_type: { type: 'string', enum: ['day', 'week', 'month', 'year'] }, date: { type: 'string', description: 'any date inside the period, YYYY-MM-DD' } }, required: ['period_type', 'date'] } },
+  { name: 'get_sla_notes', description: 'Mentor SLA audit entries: snoozed chats, improperly answered chats and mentor notes.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
+  { name: 'get_visa_cases', description: 'Client visa cases for Kuwaiti nationals with status and checklist progress.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['collecting', 'submitted', 'processing', 'pending_review', 'returned', 'approved'] }, query: { type: 'string' } } } },
+  { name: 'get_case_log', description: 'The full activity log of one visa case by its case number (the digits after VC-).', input_schema: { type: 'object', properties: { case_no: { type: 'number' } }, required: ['case_no'] } },
+  { name: 'search_services_and_visa_templates', description: 'Search the services directory and the Kuwaiti visa templates.', input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+  { name: 'search_group_messages', description: 'Search recent messages in one of the group channels: company, sales or sales_visa. Private direct messages are not available.', input_schema: { type: 'object', properties: { channel: { type: 'string', enum: [...GROUP_CHANNELS] }, query: { type: 'string' }, days: { type: 'number' } }, required: ['channel'] } },
+];
+
+const iso = (ms: number) => new Date(ms).toISOString();
+async function names(sb: any): Promise<Map<string, any>> {
+  const { data } = await sb.from('profiles').select('id,full_name,role,department');
+  return new Map((data ?? []).map((p: any) => [p.id, p]));
+}
+export async function runTool(name: string, input: any, sb: any): Promise<string> {
+  const P = await names(sb); const nm = (id: string) => P.get(id)?.full_name ?? 'Unknown';
+  switch (name) {
+    case 'get_current_roster': {
+      const now = Date.now();
+      const { data: sh } = await sb.from('shifts').select('id,user_id,department,shift_label,start_at,end_at').lt('start_at', iso(now + 864e5)).gt('end_at', iso(now - 432e5)).order('start_at');
+      const { data: br } = await sb.rpc('active_breaks');
+      const out: Record<string, any[]> = {};
+      for (const s of sh ?? []) (out[s.department] ??= []).push({ name: nm(s.user_id), shift: s.shift_label, start: s.start_at, end: s.end_at, status: statusFor(s, br ?? [], now) });
+      return cap({ now: new Date(now).toISOString(), by_department: out });
+    }
+    case 'get_roster_at': {
+      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(String(input.local_datetime))) throw new Error('local_datetime must be YYYY-MM-DDTHH:mm');
+      const { data, error } = await sb.rpc('roster_at', { p_local: input.local_datetime }); if (error) throw new Error(error.message);
+      return cap(data);
+    }
+    case 'get_break_and_swap_history': {
+      const since = iso(Date.now() - lim(input.days, 7, 90) * 864e5);
+      const { data: b } = await sb.from('break_requests').select('requester_id,department,minutes,reason,status,decided_by,created_at,started_at,ended_at').gte('created_at', since).order('created_at', { ascending: false }).limit(60);
+      const { data: s } = await sb.from('shift_swaps').select('requester_id,target_id,status,created_at,completed_at,note').gte('created_at', since).order('created_at', { ascending: false }).limit(40);
+      return cap({ breaks: (b ?? []).map((x: any) => ({ ...x, requester: nm(x.requester_id), decided_by: x.decided_by ? nm(x.decided_by) : null })), swaps: (s ?? []).map((x: any) => ({ ...x, requester: nm(x.requester_id), target: nm(x.target_id) })) });
+    }
+    case 'get_daily_submissions': {
+      const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -6);
+      const { data } = await sb.from('daily_submissions').select('user_id,work_date,chats_handled,sales_added,notes').gte('work_date', from).lte('work_date', to).order('work_date', { ascending: false }).limit(400);
+      const agg = new Map<string, any>();
+      for (const r of data ?? []) { const a = agg.get(r.user_id) ?? { name: nm(r.user_id), department: P.get(r.user_id)?.department, days: 0, chats: 0, sales: 0 }; a.days++; a.chats += r.chats_handled; a.sales += r.sales_added; agg.set(r.user_id, a); }
+      return cap({ from, to, per_agent: [...agg.values()], recent_notes: (data ?? []).filter((r: any) => r.notes).slice(0, 15).map((r: any) => ({ who: nm(r.user_id), date: r.work_date, notes: r.notes })) });
+    }
+    case 'get_inquiries': {
+      let q = sb.from('inquiries').select('id,kind,audience,department,subject,body,status,author_id,created_at,updated_at,inquiry_messages(count)').order('updated_at', { ascending: false }).limit(40);
+      if (['open', 'in_progress', 'resolved'].includes(input.status)) q = q.eq('status', input.status);
+      const { data } = await q; return cap((data ?? []).map((i: any) => ({ ...i, author: nm(i.author_id), replies: i.inquiry_messages?.[0]?.count ?? 0, inquiry_messages: undefined })));
+    }
+    case 'get_respond_metrics': {
+      if (!isPeriod(input.period_type) || !isIsoDate(input.date)) throw new Error('period_type and date (YYYY-MM-DD) are required');
+      const start = normalizeStart(input.period_type, input.date), prev = prevStart(input.period_type, start);
+      const load = async (s: string) => { const { data: b } = await sb.from('import_batches').select('id').eq('period_type', input.period_type).eq('period_start', s).maybeSingle(); if (!b) return null; const { data } = await sb.from('respond_metrics').select('*').eq('batch_id', b.id); return (data ?? []) as Metric[]; };
+      const cur = await load(start); if (!cur) return cap({ error: `No ${input.period_type} report imported for ${start}` });
+      const c = compare(cur, (await load(prev)) ?? []);
+      const fmt = (v: any) => Object.fromEntries(METRICS.map((m) => [m.label, fmtVal(m.key, v[m.key])]));
+      return cap({ period_start: start, compared_with_start: prev, team: Object.fromEntries(METRICS.map((m) => [m.label, { now: fmtVal(m.key, c.team[m.key].cur), before: fmtVal(m.key, c.team[m.key].prev), change_pct: c.team[m.key].delta.pct == null ? null : Math.round(c.team[m.key].delta.pct! * 10) / 10 }])), agents: c.agents.map((a) => ({ name: a.name, team: a.team, now: fmt(a.cur), before: a.prev ? fmt(a.prev) : null })), note: 'For time metrics lower is better.' });
+    }
+    case 'get_sla_notes': {
+      const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -29);
+      const { data } = await sb.from('sla_audit').select('profile_id,audit_date,snoozed_chats,improper_chats,note').gte('audit_date', from).lte('audit_date', to).order('audit_date', { ascending: false }).limit(100);
+      return cap({ from, to, entries: (data ?? []).map((r: any) => ({ ...r, agent: nm(r.profile_id) })) });
+    }
+    case 'get_visa_cases': {
+      let q = sb.from('visa_cases').select('id,case_no,client_name,country,visa_type,status,returned_to,created_by,assigned_visa,created_at,updated_at,visa_case_items(mandatory,sales_done,visa_done)').order('case_no', { ascending: false }).limit(40);
+      if (input.status) q = q.eq('status', input.status);
+      const s = clean(input.query); if (s) q = q.or(`client_name.ilike.%${s}%,country.ilike.%${s}%,visa_type.ilike.%${s}%`);
+      const { data } = await q;
+      return cap((data ?? []).map((c: any) => { const m = c.visa_case_items.filter((i: any) => i.mandatory); return { case: `VC-${c.case_no}`, client: c.client_name, country: c.country, type: c.visa_type, status: c.status, returned_to: c.returned_to, sales_agent: nm(c.created_by), visa_agent: c.assigned_visa ? nm(c.assigned_visa) : null, required_collected: `${m.filter((i: any) => i.sales_done).length}/${m.length}`, required_verified: `${m.filter((i: any) => i.visa_done).length}/${m.length}`, updated: c.updated_at }; }));
+    }
+    case 'get_case_log': {
+      const { data: c } = await sb.from('visa_cases').select('id,case_no,client_name,status').eq('case_no', Number(input.case_no)).maybeSingle();
+      if (!c) return cap({ error: 'Case not found' });
+      const { data } = await sb.from('visa_case_log').select('actor_name,actor_role,action,detail,created_at').eq('case_id', c.id).order('created_at').order('id');
+      return cap({ case: `VC-${c.case_no}`, client: c.client_name, status: c.status, log: data });
+    }
+    case 'search_services_and_visa_templates': {
+      const s = clean(input.query); if (!s) throw new Error('query is required');
+      const { data: sv } = await sb.from('services').select('title,description,pricing_notes,procedure').or(`title.ilike.%${s}%,description.ilike.%${s}%,pricing_notes.ilike.%${s}%,procedure.ilike.%${s}%`).limit(8);
+      const { data: vt } = await sb.from('visa_requirements').select('country,visa_type,processing_time,photo_specs,processing_notes,checklist').or(`country.ilike.%${s}%,visa_type.ilike.%${s}%,processing_notes.ilike.%${s}%`).limit(8);
+      return cap({ services: sv, visa_templates_for_kuwaiti_nationals: vt });
+    }
+    case 'search_group_messages': {
+      if (!(GROUP_CHANNELS as readonly string[]).includes(input.channel)) throw new Error('Only the company, sales and sales_visa channels can be searched. Direct messages are private.');
+      const { data: ch } = await sb.from('channels').select('id').eq('type', input.channel).maybeSingle(); if (!ch) return cap({ error: 'Channel not found' });
+      let q = sb.from('messages').select('sender_id,body,created_at,case_ref,attachments').eq('channel_id', ch.id).gte('created_at', iso(Date.now() - lim(input.days, 7, 60) * 864e5)).order('created_at', { ascending: false }).limit(40);
+      const s = clean(input.query); if (s) q = q.ilike('body', `%${s}%`);
+      const { data } = await q; return cap((data ?? []).map((m: any) => ({ who: nm(m.sender_id), at: m.created_at, text: m.body, case: m.case_ref, attachments: (m.attachments ?? []).map((a: any) => a.name) })));
+    }
+    default: throw new Error(`Unknown tool: ${name}`);
+  }
+}
+export const assistantSystem = (today: string) => `You are the private operations assistant for the admin of Sawah, a visa and travel services company whose clients are all Kuwaiti nationals. Today is ${today} (Cairo time, UTC+2/+3).
+You can only read data through the provided tools. You cannot change anything. Private direct messages between employees are off limits and not available to you; if asked about them, say so plainly.
+Always use the tools to get facts before answering; never guess numbers or names. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
+
+export async function runAssistant(client: AiClient, sb: any, history: { role: 'user' | 'assistant'; content: string }[], today: string) {
+  const msgs: any[] = history.map((m) => ({ role: m.role, content: m.content })); const used: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const res = await client.messages.create({ model: MODEL, max_tokens: 1800, system: assistantSystem(today), tools: TOOLS, messages: msgs });
+    if (res.stop_reason !== 'tool_use') return { answer: (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || 'I have no answer for that.', tools: used };
+    msgs.push({ role: 'assistant', content: res.content });
+    const results: any[] = [];
+    for (const b of res.content as any[]) {
+      if (b.type !== 'tool_use') continue; used.push(b.name);
+      let out: string; try { out = await runTool(b.name, b.input ?? {}, sb); } catch (e: any) { out = `Error: ${e.message}`; }
+      results.push({ type: 'tool_result', tool_use_id: b.id, content: out });
+    }
+    msgs.push({ role: 'user', content: results });
+  }
+  return { answer: 'I could not finish that question within the allowed number of lookups. Try asking something narrower.', tools: used };
+}
