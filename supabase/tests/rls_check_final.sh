@@ -56,6 +56,8 @@ chk "visa manager sees visa attendance only" "$(as $M "select count(*) from atte
 chk "sales TL sees sales attendance" "$(as $TL "select count(*) from attendance")" 2
 chk "hr sees all attendance" "$(as $H "select count(*) from attendance")" 3
 r=$(as $S "insert into attendance(shift_id,user_id,punctuality) values ('$SHS','$S','on_time')"); has "no direct attendance writes" "$r" "row-level security"
+r=$(as $S "select clock_out()"); has "sales agent cannot clock out before submitting the daily sheet" "$r" "Submit your daily sheet"
+as $S "select submit_daily_sheet((now() at time zone 'Africa/Cairo')::date)" >/dev/null
 as $S "select clock_out()" >/dev/null
 chk "clock out recorded" "$(adm "select clocked_out_at is not null from attendance where user_id='$S'")" t
 chk "any user sees live roster attendance" "$(as $S2 "select count(*) from live_attendance()")" 3

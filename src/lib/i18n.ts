@@ -13,7 +13,7 @@ const en = {
   // nav
   'nav./dashboard': 'Dashboard', 'nav./services': 'Services', 'nav./visa-templates': 'Visa templates (Kuwaiti)', 'nav./visa-cases': 'Client visa cases',
   'nav./visa-log': 'Visa operations log', 'nav./chat': 'Chat', 'nav./direct-messages': 'Direct messages', 'nav./roster': 'Roster', 'nav./attendance': 'Attendance',
-  'nav./breaks-swaps': 'Breaks & swaps', 'nav./daily-submissions': 'Daily submissions', 'nav./inquiries': 'Inquiries', 'nav./performance': 'Performance',
+  'nav./breaks-swaps': 'Breaks & swaps', 'nav./daily-sheet': 'Daily sheet', 'nav./daily-submissions': 'Daily submissions', 'nav./inquiries': 'Inquiries', 'nav./performance': 'Performance',
   'nav./admin/users': 'Users & roles', 'nav./admin/branding': 'Branding', 'nav./admin/reports': 'Reports center', 'nav./ai-assistant': 'AI assistant',
   // roles and departments
   'role.admin': 'Admin · SLA & Sales Mentor', 'role.visa_manager': 'Visa Supervisor', 'role.team_leader': 'Team leader', 'role.agent': 'Agent',
@@ -58,7 +58,7 @@ const ar: Partial<Record<Key, string>> = {
   'clock.no_shift': 'مفيش شيفت دلوقتي', 'clock.starts': 'الشيفت بيبدأ {time}', 'clock.running_late': 'متأخر: {n} دقيقة',
   'nav./dashboard': 'الرئيسية', 'nav./services': 'الخدمات', 'nav./visa-templates': 'متطلبات الفيزا (كويتيين)', 'nav./visa-cases': 'ملفات فيزا العملاء',
   'nav./visa-log': 'سجل عمليات الفيزا', 'nav./chat': 'الشات', 'nav./direct-messages': 'الرسايل الخاصة', 'nav./roster': 'جدول الشيفتات', 'nav./attendance': 'الحضور والانضباط',
-  'nav./breaks-swaps': 'البريكات والتبديل', 'nav./daily-submissions': 'التقارير اليومية', 'nav./inquiries': 'الاستفسارات', 'nav./performance': 'الأداء',
+  'nav./breaks-swaps': 'البريكات والتبديل', 'nav./daily-sheet': 'شيت اليوم', 'nav./daily-submissions': 'التقارير اليومية', 'nav./inquiries': 'الاستفسارات', 'nav./performance': 'الأداء',
   'nav./admin/users': 'المستخدمين والصلاحيات', 'nav./admin/branding': 'الهوية', 'nav./admin/reports': 'مركز التقارير', 'nav./ai-assistant': 'المساعد الذكي',
   'role.admin': 'أدمن · مسؤول الـSLA والمبيعات', 'role.visa_manager': 'مشرف الفيزا', 'role.team_leader': 'تيم ليدر', 'role.agent': 'موظف',
   'role.management': 'الإدارة', 'role.operations': 'العمليات', 'role.hr': 'الموارد البشرية',

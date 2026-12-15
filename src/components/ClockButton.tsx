@@ -25,7 +25,9 @@ export function ClockButton({ shifts, attendance, lang }: { shifts: MyShift[]; a
       {((st.kind === 'upcoming' && st.canClockIn) || st.kind === 'running_late') &&
         <button disabled={busy} onClick={() => run(clockIn)} className={`${btn} ${st.kind === 'running_late' ? 'bg-bad text-white' : 'bg-brand text-brand-fg'}`}>{t(lang, 'clock.in')}</button>}
       {st.kind === 'in_shift' && <button disabled={busy} onClick={() => run(clockOut)} className={`${btn} border border-white/30 text-white hover:bg-white/10`} title={t(lang, 'clock.in_since', { time: hm(st.att.clocked_in_at) })}>{t(lang, 'clock.out')}</button>}
-      {err && <span role="alert" className="max-w-48 truncate text-xs text-red-300" title={err}>{err}</span>}
+      {err && (/daily sheet/i.test(err)
+        ? <a href="/daily-sheet" role="alert" className="max-w-56 text-xs text-amber-200 underline">Submit your daily sheet first →</a>
+        : <span role="alert" className="max-w-48 truncate text-xs text-red-300" title={err}>{err}</span>)}
     </div>
   );
 }

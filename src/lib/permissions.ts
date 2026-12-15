@@ -19,6 +19,7 @@ export const NAV: { href: string; label: string; roles: Role[]; phase: number }[
   { href: '/roster', label: 'Roster', roles: ALL, phase: 4 },
   { href: '/attendance', label: 'Attendance', roles: ALL, phase: 4 },
   { href: '/breaks-swaps', label: 'Breaks & swaps', roles: ALL, phase: 4 },
+  { href: '/daily-sheet', label: 'Daily sheet', roles: ['agent', 'team_leader', 'admin', 'management', 'operations', 'hr'], phase: 5 },
   { href: '/daily-submissions', label: 'Daily submissions', roles: ALL, phase: 5 },
   { href: '/inquiries', label: 'Inquiries', roles: ALL, phase: 5 },
   { href: '/performance', label: 'Performance', roles: ALL, phase: 6 },
