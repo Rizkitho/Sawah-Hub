@@ -48,6 +48,7 @@ export function ArabicDom() {
     document.documentElement.classList.add('ar-ready');
     const obs = new MutationObserver((muts) => {
       obs.disconnect();
+      if (document.documentElement.lang !== 'ar') return; // switched to English: stop translating
       for (const m of muts) {
         if (m.type === 'characterData') translateText(m.target as Text);
         else if (m.type === 'attributes') translateAttrs(m.target as Element);

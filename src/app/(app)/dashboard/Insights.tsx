@@ -41,7 +41,7 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
       {salesView && <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{salesAgent ? 'My sales' : 'Sales team'}</h2>
-          <nav className="flex gap-1 text-sm" aria-label="Time range">{RANGES.map((r) => <Link key={r} href={`/dashboard?range=${r}`} className={`rounded px-2 py-1 ${r === range ? 'bg-[#14284b] text-white' : 'border border-line'}`}>Last {r} days</Link>)}</nav>
+          <nav className="flex gap-1 text-sm" aria-label="Time range">{RANGES.map((r) => <Link key={r} href={`/dashboard?range=${r}`} className={`rounded px-2 py-1 ${r === range ? 'bg-[#14284b] text-white' : 'border border-line'}`}>{`Last ${r} days`}</Link>)}</nav>
         </div>
         <section className="grid gap-3 sm:grid-cols-4">
           {[['Leads', tot.total], ['Sold', tot.sold], ['Conversion', `${tot.conversion}%`], ['No reply', tot.noReply]].map(([l, v]) =>
