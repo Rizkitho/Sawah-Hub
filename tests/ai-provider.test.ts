@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { ATTEMPT_MS, aiErrorDetail, aiProvider, pickModel, resetModelCache, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
+import { ATTEMPT_MS, HEDGE_MS, hedgeOrder, aiErrorDetail, aiProvider, pickModel, resetModelCache, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
 import { runAssistant, TOOLS } from '../src/lib/ai/assistant';
 import { translateEgyptian } from '../src/lib/ai/translate';
 import { analyzeSnapshot } from '../src/lib/ai/analyze';
@@ -101,8 +101,10 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
       list: async () => (async function* () { for (const n of ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.8-flash-lite']) yield { name: `models/${n}`, supportedActions: ['generateContent'] }; })(),
       generateContent: async (p: any) => { used.push(p.model); cfgs.push(p.config); if (p.model === 'gemini-3.8-flash') throw Object.assign(new Error('This model is currently experiencing high demand.'), { status: 503 }); return reply([{ text: 'ok' }]); } } };
     const res = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', fast_thinking: true, messages: [{ role: 'user', content: 'x' }] });
-    assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-2.5-flash']);
-    assert.deepEqual(cfgs[0].thinkingConfig, { thinkingLevel: 'LOW' }); assert.deepEqual(cfgs[2].thinkingConfig, { thinkingBudget: 0 });
+    assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-3.8-flash-lite']);   // overloaded: hand over at once
+    assert.deepEqual(cfgs[0].thinkingConfig, { thinkingLevel: 'LOW' }); assert.deepEqual(cfgs[1].thinkingConfig, { thinkingLevel: 'LOW' });
+    const slow = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', messages: [{ role: 'user', content: 'x' }] });   // not interactive: one by one
+    assert.equal(slow.content[0].text, 'ok'); assert.deepEqual(used.slice(2), ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-2.5-flash']); assert.equal(cfgs[4].thinkingConfig, undefined);
     resetModelCache();
   });
   await t('gemini: a model that hangs is abandoned after the time limit and the next one answers', async () => {
@@ -113,6 +115,17 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
     const res = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', fast_thinking: true, messages: [{ role: 'user', content: 'x' }] });
     assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-2.5-flash']); assert.ok(aborted);
     ATTEMPT_MS.value = 14_000; resetModelCache();
+  });
+  await t('gemini: in fast mode a slow model is raced by the next ones and the first answer wins', async () => {
+    assert.deepEqual(hedgeOrder(['gemini-3.8-flash', 'gemini-3.7-flash', 'gemini-2.5-flash', 'gemini-3.8-flash-lite']), ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash']);
+    resetModelCache(); setRetryMs(0); HEDGE_MS.value = 20; const started: string[] = []; let aborted = 0;
+    const ai = { models: {
+      list: async () => (async function* () { for (const n of ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.8-flash-lite']) yield { name: `models/${n}`, supportedActions: ['generateContent'] }; })(),
+      generateContent: (p: any) => { started.push(p.model); p.config.abortSignal.addEventListener('abort', () => { aborted++; });
+        return p.model === 'gemini-2.5-flash' ? Promise.resolve(reply([{ text: 'fast' }])) : new Promise(() => {}); } } };
+    const res = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', fast_thinking: true, messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(res.content[0].text, 'fast'); assert.deepEqual(started, ['gemini-3.8-flash', 'gemini-3.8-flash-lite', 'gemini-2.5-flash']); assert.ok(aborted >= 2);   // losers cancelled
+    HEDGE_MS.value = 4_000; resetModelCache();
   });
   console.log(`\n${n} AI provider tests passed`);
 })();

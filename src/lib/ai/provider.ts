@@ -59,6 +59,15 @@ export let RETRY_MS = 1500;
 export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
 /** Longest wait for one Gemini reply in interactive (fast) mode. A model that hangs is abandoned and the next one tried. */
 export const ATTEMPT_MS = { value: 14_000 };
+/** In fast mode, how long to wait before also asking the next model (first answer wins). */
+export const HEDGE_MS = { value: 4_000 };
+/** Up to three different models to race: the best one, the best Flash-Lite, and the best of an older generation. */
+export function hedgeOrder(ranked: string[]): string[] {
+  const gen = (id: string) => id.match(/^gemini-(\d+)/)?.[1] ?? '';
+  const out = [ranked[0]]; const lite = ranked.find((m) => /flash-lite/.test(m) && !out.includes(m)); if (lite) out.push(lite);
+  const older = ranked.find((m) => gen(m) !== gen(ranked[0]) && !/flash-lite/.test(m) && !out.includes(m)) ?? ranked.find((m) => !out.includes(m)); if (older) out.push(older);
+  return out.filter(Boolean).slice(0, 3);
+}
 /** Short-lived server errors worth retrying (Gemini's "model overloaded" is a 503). */
 export function isTransient(e: any): boolean {
   const s = Number(e?.status ?? e?.code);
@@ -164,14 +173,14 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
         if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
         if (p.tool_choice?.type === 'none') config.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
         const contents = toGeminiContents(p.messages);
-        const run = async (model: string, tries = 3) => {
+        const run = async (model: string, tries = 3, stop?: AbortSignal) => {
           // Fast mode for interactive features: keep Gemini's hidden reasoning short so answers come back quickly.
           const cfg = p.fast_thinking ? { ...config, thinkingConfig: /^gemini-3/.test(model) ? { thinkingLevel: 'LOW' } : /^gemini-2\.5-pro/.test(model) ? { thinkingBudget: 512 } : { thinkingBudget: 0 } } : config;
           // Gemini often answers 500/503 ("model overloaded") for a moment; retry before giving up.
           for (let attempt = 0; ; attempt++) {
             try {
               if (!p.fast_thinking) return await ai.models.generateContent({ model, contents, config: cfg });
-              const ctl = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
+              const ctl = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined; stop?.addEventListener('abort', () => ctl.abort());
               const slow = new Promise<never>((_, rej) => { timer = setTimeout(() => { ctl.abort(); rej(Object.assign(new Error(`${model} did not answer within ${ATTEMPT_MS.value / 1000} s`), { status: 504, timedOut: true })); }, ATTEMPT_MS.value); });
               try { return await Promise.race([ai.models.generateContent({ model, contents, config: { ...cfg, abortSignal: ctl.signal } }), slow]); } finally { clearTimeout(timer); }
             }
@@ -182,6 +191,20 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
         // No model configured: use the best one this key can call. If it is overloaded or retired, move on to the next
         // best (at most three models, one retry each), so a busy model does not make the feature fail.
         let models = await resolveModels(ai.models, tier); let lastErr: any; let relisted = false;
+        if (p.fast_thinking && models.length > 1) {
+          // Interactive: start the best model, then bring in the others one by one if it is slow. First answer wins.
+          const order = hedgeOrder(models); const stop = new AbortController(); const timers: ReturnType<typeof setTimeout>[] = [];
+          try {
+            return await new Promise<any>((resolve, reject) => {
+              let failed = 0; let first: any; let started = 0;
+              const start = (k: number) => { started++; run(order[k], 1, stop.signal).then((r) => resolve(fromGeminiResponse(r)), (e) => {
+                console.log('gemini fallback', order[k], String(e?.status ?? ''), String(e?.message ?? '').slice(0, 120)); first ??= e; failed++;
+                if (k + 1 < order.length && started === k + 1) { clearTimeout(timers[k + 1]); start(k + 1); }   // failed fast: bring the next one in now
+                else if (failed === order.length) reject(first); }); };
+              start(0); for (let k = 1; k < order.length; k++) timers[k] = setTimeout(() => { if (started === k) start(k); }, HEDGE_MS.value * k);
+            });
+          } finally { timers.forEach(clearTimeout); stop.abort(); }
+        }
         for (let i = 0; i < Math.min(models.length, 3); i++) {
           try { return fromGeminiResponse(await run(models[i], models.length > 1 ? 2 : 3)); }
           catch (e: any) {
