@@ -18,7 +18,7 @@ export function TopBar({ profile, brand, logo, lang, shifts, attendance }: { pro
       <div className="flex items-center gap-2">
         {profile.id !== 'demo' && <ClockButton shifts={shifts} attendance={attendance} lang={lang} />}
         <div className="hidden text-end leading-tight lg:block">
-          <div className="text-sm font-medium">{profile.full_name || 'Unnamed'}</div>
+          <a href="/account" title="My account" className="text-sm font-medium hover:underline">{profile.full_name || 'Unnamed'}</a>
           <div className="text-xs text-white/60">{tk(lang, `role.${profile.role}`)} · {tk(lang, `dept.${profile.department}`)}</div>
         </div>
         <LangToggle lang={lang} />

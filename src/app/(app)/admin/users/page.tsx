@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createUser, resetPassword, updateUser } from './actions';
 import { DEPTS, ROLES, type Profile } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/permissions';
+import { PasswordFields } from '@/components/PasswordFields';
 
 export default async function UsersPage({ searchParams }: { searchParams: Promise<{ ok?: string; error?: string }> }) {
   await requireAdmin();
@@ -25,7 +26,7 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
         <h2 className="font-medium sm:col-span-2 lg:col-span-3">Add a team member</h2>
         <input name="full_name" placeholder="Full name" required className="field" />
         <input name="email" type="email" placeholder="Email" required className="field" />
-        <input name="password" type="text" placeholder="Temporary password (8+ characters)" required minLength={8} className="field" />
+        <div className="sm:col-span-2 lg:col-span-3"><PasswordFields compact label="Temporary password (8+ characters)" /></div>
         <select name="role" defaultValue="agent" className="field">{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
         <select name="department" defaultValue="sales" className="field">{DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
         <button className="btn">Create account</button>
@@ -43,9 +44,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="is_active" defaultChecked={u.is_active} /> Active</label>
               <button className="btn-quiet">Save</button>
             </form>
-            <form action={resetPassword} className="mt-2 flex gap-2">
+            <form action={resetPassword} className="mt-2 flex flex-wrap items-center gap-2">
               <input type="hidden" name="id" value={u.id} />
-              <input name="password" type="text" minLength={8} placeholder="New password" className={`${sel} w-52`} />
+              <PasswordFields compact />
               <button className="btn-quiet">Reset password</button>
             </form>
           </div>

@@ -95,5 +95,15 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
     gone = ''; await translateEgyptian(geminiClient(ai, { GEMINI_API_KEY: 'g' }), 'y'); assert.equal(listed, 2); // cached
     resetModelCache();
   });
+  await t('gemini: an overloaded model falls back to the next best one; fast thinking is short', async () => {
+    resetModelCache(); setRetryMs(0); const used: string[] = []; const cfgs: any[] = [];
+    const ai = { models: {
+      list: async () => (async function* () { for (const n of ['gemini-3.8-flash', 'gemini-2.5-flash', 'gemini-3.8-flash-lite']) yield { name: `models/${n}`, supportedActions: ['generateContent'] }; })(),
+      generateContent: async (p: any) => { used.push(p.model); cfgs.push(p.config); if (p.model === 'gemini-3.8-flash') throw Object.assign(new Error('This model is currently experiencing high demand.'), { status: 503 }); return reply([{ text: 'ok' }]); } } };
+    const res = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', fast_thinking: true, messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-2.5-flash']);
+    assert.deepEqual(cfgs[0].thinkingConfig, { thinkingLevel: 'LOW' }); assert.deepEqual(cfgs[2].thinkingConfig, { thinkingBudget: 0 });
+    resetModelCache();
+  });
   console.log(`\n${n} AI provider tests passed`);
 })();

@@ -344,10 +344,29 @@ export const AR_DICT: Record<string, string> = {
   'Scheduled start': 'البداية المقررة', 'Scheduled end': 'النهاية المقررة', 'Hub clock-in': 'الحضور في المنصة', 'Hub clock-out': 'الانصراف من المنصة', 'Late (min)': 'التأخير (دقيقة)',
   'no activity': 'لا نشاط', 'no log': 'لا سجل', 'Avg late (min)': 'متوسط التأخير (دقيقة)', 'Requests picked up': 'الطلبات المستلمة', 'Returned to Visa': 'أُعيد إلى التأشيرات',
   'Sales agent': 'موظف المبيعات', 'Appointment (Kuwait)': 'الموعد (الكويت)', 'Hours to book': 'ساعات الحجز', 'Hours to notify': 'ساعات الإبلاغ', 'Alert now': 'التنبيه الآن',
+  // ── account and passwords ──
+  'My account': 'حسابي',
+  'Change my password': 'تغيير كلمة المرور الخاصة بي',
+  'Current password': 'كلمة المرور الحالية',
+  'Change password': 'تغيير كلمة المرور',
+  'Type it again': 'اكتبها مرة أخرى',
+  'The two passwords are different.': 'كلمتا المرور غير متطابقتين.',
+  'Remove the space at the start or end.': 'احذف المسافة في البداية أو النهاية.',
+  'Remove the space at the start or end of the password.': 'احذف المسافة في بداية كلمة المرور أو نهايتها.',
+  'The two passwords are different. Type the same password twice.': 'كلمتا المرور غير متطابقتين. اكتب كلمة المرور نفسها مرتين.',
+  'Your current password is not correct.': 'كلمة المرور الحالية غير صحيحة.',
+  'The new password is the same as the current one.': 'كلمة المرور الجديدة مطابقة للحالية.',
+  'Your password is changed. Use the new one next time you sign in.': 'تم تغيير كلمة المرور. استخدم الجديدة عند تسجيل الدخول القادم.',
+  'The assistant took too long. Try a narrower question.': 'استغرق المساعد وقتًا طويلًا. جرّب سؤالًا أضيق.',
 };
 
 // Text with values inside. {0}, {1}… stand for any text; translations put them back in place.
 export const AR_PATTERNS: [string, string][] = [
+  ['Password changed for {0}. Checked: they can sign in with it now ({1}).', 'تم تغيير كلمة المرور لـ {0}. تم التحقق: يمكنه تسجيل الدخول بها الآن ({1}).'],
+  ['The password for {0} was saved, but a test sign-in with it failed. Try again or contact support.', 'تم حفظ كلمة المرور لـ {0}، لكن تجربة تسجيل الدخول بها فشلت. حاول مرة أخرى أو تواصل مع الدعم.'],
+  ['Password not changed: {0}', 'لم يتم تغيير كلمة المرور: {0}'],
+  ['That question needed more time than allowed. I looked at: {0}. Try a narrower question, for example one person and one day.', 'احتاج هذا السؤال إلى وقت أطول من المسموح. اطّلعت على: {0}. جرّب سؤالًا أضيق، مثل شخص واحد ويوم واحد.'],
+  ['That question needed more time than allowed. Try a narrower question, for example one person and one day.', 'احتاج هذا السؤال إلى وقت أطول من المسموح. جرّب سؤالًا أضيق، مثل شخص واحد ويوم واحد.'],
   ['Saved {0} agents for {1}.', 'تم حفظ {0} موظفين ليوم {1}.'],
   ['Created {0}', 'تم إنشاء {0}'],
   ['Team leader{0} in shift for your department: {1}.', 'قادة الفريق المناوبون لقسمك: {1}.'],

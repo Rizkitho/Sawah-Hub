@@ -75,6 +75,10 @@ export const isNotFound = (e: any) => Number(e?.status ?? e?.code) === 404 || /N
 /** Picks the model for a tier from the names Google lists for this key: generateContent-capable text Flash models,
  *  stable before preview, newest version first. "fast" prefers Flash-Lite. */
 export function pickModel(models: { name?: string; supportedActions?: string[] }[], tier: ModelTier): string | null {
+  return rankModels(models, tier)[0] ?? null;
+}
+/** All usable models for a tier, best first: the first is used, the rest are fallbacks when it is overloaded. */
+export function rankModels(models: { name?: string; supportedActions?: string[] }[], tier: ModelTier): string[] {
   const ok = models.map((m) => ({ id: String(m.name ?? '').replace(/^models\//, ''), acts: m.supportedActions }))
     .filter((m) => /^gemini-/.test(m.id) && /flash/.test(m.id) && (!m.acts || m.acts.includes('generateContent'))
       && !/(tts|image|live|audio|embed|vision|native|robotics|computer|exp-|thinking|nano|banana)/.test(m.id));
@@ -82,18 +86,19 @@ export function pickModel(models: { name?: string; supportedActions?: string[] }
   const unstable = (id: string) => /(preview|exp|latest)/.test(id) ? 1 : 0;
   const lite = (id: string) => /flash-lite/.test(id);
   const pool = ok.filter((m) => (tier === 'fast' ? lite(m.id) : !lite(m.id)));
-  const ranked = (pool.length ? pool : ok).sort((a, b) => unstable(a.id) - unstable(b.id) || ver(b.id) - ver(a.id) || a.id.length - b.id.length);
-  return ranked[0]?.id ?? null;
+  const sort = (xs: typeof ok) => [...xs].sort((a, b) => unstable(a.id) - unstable(b.id) || ver(b.id) - ver(a.id) || a.id.length - b.id.length);
+  const first = sort(pool.length ? pool : ok), rest = sort(ok.filter((m) => !first.includes(m)));
+  return [...first, ...rest].map((m) => m.id);
 }
-const resolved = new Map<ModelTier, Promise<string>>();
+const resolved = new Map<ModelTier, Promise<string[]>>();
 export const resetModelCache = () => resolved.clear();
-function resolveModel(models: GenModels, tier: ModelTier): Promise<string> {
+function resolveModels(models: GenModels, tier: ModelTier): Promise<string[]> {
   if (!resolved.has(tier)) {
     const p = (async () => {
-      if (!models.list) return GEMINI_DEFAULTS[tier];
+      if (!models.list) return [GEMINI_DEFAULTS[tier]];
       const all: any[] = []; for await (const m of await models.list({ config: { pageSize: 200 } })) all.push(m);
-      const pick = pickModel(all, tier); if (!pick) throw new Error('No Gemini text model is available for this API key.');
-      return pick;
+      const ranked = rankModels(all, tier); if (!ranked.length) throw new Error('No Gemini text model is available for this API key.');
+      return ranked;
     })();
     p.catch(() => resolved.delete(tier)); resolved.set(tier, p);
   }
@@ -157,23 +162,28 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
         if (p.tools?.length) config.tools = [{ functionDeclarations: p.tools.map((t: any) => ({ name: t.name, description: t.description, parametersJsonSchema: t.input_schema })) }];
         if (p.tool_choice?.type === 'none') config.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
         const contents = toGeminiContents(p.messages);
-        const run = async (model: string) => {
+        const run = async (model: string, tries = 3) => {
           // Fast mode for interactive features: keep Gemini's hidden reasoning short so answers come back quickly.
-          if (p.fast_thinking) config.thinkingConfig = /^gemini-3/.test(model) ? { thinkingLevel: 'LOW' } : /^gemini-2\.5-pro/.test(model) ? { thinkingBudget: 512 } : { thinkingBudget: 0 };
-          // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
+          const cfg = p.fast_thinking ? { ...config, thinkingConfig: /^gemini-3/.test(model) ? { thinkingLevel: 'LOW' } : /^gemini-2\.5-pro/.test(model) ? { thinkingBudget: 512 } : { thinkingBudget: 0 } } : config;
+          // Gemini often answers 500/503 ("model overloaded") for a moment; retry before giving up.
           for (let attempt = 0; ; attempt++) {
-            try { return await ai.models.generateContent({ model, contents, config }); }
-            catch (e: any) { if (attempt >= 2 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
+            try { return await ai.models.generateContent({ model, contents, config: cfg }); }
+            catch (e: any) { if (attempt >= tries - 1 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
           }
         };
         if (override) return fromGeminiResponse(await run(override));
-        // No model configured: use the best one this key can actually call. If Google retires it, pick again once.
-        const model = await resolveModel(ai.models, tier);
-        try { return fromGeminiResponse(await run(model)); }
-        catch (e: any) {
-          if (!isNotFound(e) || !ai.models.list) throw e;
-          resolved.delete(tier); return fromGeminiResponse(await run(await resolveModel(ai.models, tier)));
+        // No model configured: use the best one this key can call. If it is overloaded or retired, move on to the next
+        // best (at most three models, one retry each), so a busy model does not make the feature fail.
+        let models = await resolveModels(ai.models, tier); let lastErr: any; let relisted = false;
+        for (let i = 0; i < Math.min(models.length, 3); i++) {
+          try { return fromGeminiResponse(await run(models[i], models.length > 1 ? 2 : 3)); }
+          catch (e: any) {
+            lastErr = e;
+            if (isNotFound(e) && ai.models.list && !relisted) { relisted = true; resolved.delete(tier); models = await resolveModels(ai.models, tier); i = -1; continue; }
+            if (!isTransient(e) && !isRateLimit(e)) throw e;
+          }
         }
+        throw lastErr;
       },
     },
   };
