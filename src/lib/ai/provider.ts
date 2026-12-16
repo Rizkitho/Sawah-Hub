@@ -57,6 +57,8 @@ export function isRateLimit(e: any): boolean {
 export const RATE_LIMIT_TEXT = 'The AI service is busy or its free daily limit is used up. Try again in a minute, or tomorrow.';
 export let RETRY_MS = 1500;
 export const setRetryMs = (ms: number) => { RETRY_MS = ms; };
+/** Longest wait for one Gemini reply in interactive (fast) mode. A model that hangs is abandoned and the next one tried. */
+export const ATTEMPT_MS = { value: 14_000 };
 /** Short-lived server errors worth retrying (Gemini's "model overloaded" is a 503). */
 export function isTransient(e: any): boolean {
   const s = Number(e?.status ?? e?.code);
@@ -167,8 +169,13 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
           const cfg = p.fast_thinking ? { ...config, thinkingConfig: /^gemini-3/.test(model) ? { thinkingLevel: 'LOW' } : /^gemini-2\.5-pro/.test(model) ? { thinkingBudget: 512 } : { thinkingBudget: 0 } } : config;
           // Gemini often answers 500/503 ("model overloaded") for a moment; retry before giving up.
           for (let attempt = 0; ; attempt++) {
-            try { return await ai.models.generateContent({ model, contents, config: cfg }); }
-            catch (e: any) { if (attempt >= tries - 1 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
+            try {
+              if (!p.fast_thinking) return await ai.models.generateContent({ model, contents, config: cfg });
+              const ctl = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined;
+              const slow = new Promise<never>((_, rej) => { timer = setTimeout(() => { ctl.abort(); rej(Object.assign(new Error(`${model} did not answer within ${ATTEMPT_MS.value / 1000} s`), { status: 504, timedOut: true })); }, ATTEMPT_MS.value); });
+              try { return await Promise.race([ai.models.generateContent({ model, contents, config: { ...cfg, abortSignal: ctl.signal } }), slow]); } finally { clearTimeout(timer); }
+            }
+            catch (e: any) { if (e?.timedOut || attempt >= tries - 1 || !isTransient(e)) throw e; await new Promise((r) => setTimeout(r, RETRY_MS * (attempt + 1))); }
           }
         };
         if (override) return fromGeminiResponse(await run(override));
@@ -178,7 +185,7 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
         for (let i = 0; i < Math.min(models.length, 3); i++) {
           try { return fromGeminiResponse(await run(models[i], models.length > 1 ? 2 : 3)); }
           catch (e: any) {
-            lastErr = e;
+            lastErr = e; console.log('gemini fallback', models[i], String(e?.status ?? ''), String(e?.message ?? '').slice(0, 120));
             if (isNotFound(e) && ai.models.list && !relisted) { relisted = true; resolved.delete(tier); models = await resolveModels(ai.models, tier); i = -1; continue; }
             if (!isTransient(e) && !isRateLimit(e)) throw e;
           }

@@ -173,15 +173,56 @@ Always use the tools to get facts before answering, using as few lookups as poss
 // route always answers in time, with what was found so far if the final call is too slow.
 export const BUDGET_MS = { value: 28_000 }; export const DEADLINE_MS = { value: 50_000 };
 const timeout = <T,>(p: Promise<T>, ms: number) => new Promise<T>((ok, no) => { const t = setTimeout(() => no(Object.assign(new Error('AI call timed out'), { timedOut: true })), Math.max(ms, 1)); p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); }); });
+/** Finds the one active employee the question names (full name or first name), and the dates it asks about. */
+export function namedPerson(question: string, people: { full_name: string }[], today: string): { name: string; from: string; to: string } | null {
+  const q = ` ${question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ')} `;
+  const has = (w: string) => w.length >= 3 && q.includes(` ${w.toLowerCase()} `);
+  let hits = people.filter((p) => has(p.full_name));
+  if (!hits.length) hits = people.filter((p) => has(p.full_name.split(/\s+/)[0] ?? ''));
+  if (hits.length !== 1) return null;
+  const y = addDays(today, -1);
+  const d = /\byesterday\b|أمس|امس/.test(q) ? [y, y] : /\btoday\b|اليوم/.test(q) ? [today, today] : /this month|الشهر/.test(q) ? [today.slice(0, 8) + '01', today]
+    : /last month/.test(q) ? [addDays(today.slice(0, 8) + '01', -1).slice(0, 8) + '01', addDays(today.slice(0, 8) + '01', -1)] : /\bweek\b|أسبوع|اسبوع/.test(q) ? [addDays(today, -6), today] : [addDays(today, -6), today];
+  return { name: hits[0].full_name, from: d[0], to: d[1] };
+}
+
+/** Plain-text summary of get_agent_activity output, used when the AI cannot answer in time. */
+export function activitySummary(json: string): string {
+  let a: any; try { a = JSON.parse(json); } catch { return ''; }
+  if (!a?.person) return '';
+  const t = (x: string | null) => (x ? new Date(x).toLocaleTimeString('en-GB', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }) : '—');
+  const ds = a.daily_sheet ?? {}; const lines = [`${a.person}, ${a.from === a.to ? a.from : `${a.from} to ${a.to}`}`];
+  lines.push(a.shifts?.length ? `Shifts: ${a.shifts.map((x: any) => `${x.date} ${x.shift ?? ''} in ${t(x.clocked_in)}, out ${t(x.clocked_out)}${x.late_minutes ? `, ${x.late_minutes} min late` : ''} (${String(x.status ?? '').replace(/_/g, ' ')})`).join('; ')}` : 'Shifts: none scheduled');
+  if (a.breaks?.length) lines.push(`Breaks: ${a.breaks.length} (${a.breaks.reduce((n: number, b: any) => n + (b.minutes ?? 0), 0)} min requested)`);
+  lines.push(`Daily sheet: ${ds.leads ?? 0} leads, ${ds.sold ?? 0} sold${ds.sales_value_kwd ? ` worth ${Number(ds.sales_value_kwd).toFixed(3)} KWD` : ''}${ds.conversion_pct != null ? `, ${ds.conversion_pct}% conversion` : ''}, ${ds.follow_ups_set ?? 0} follow-ups set`);
+  if (ds.by_status && Object.keys(ds.by_status).length) lines.push(`By status: ${Object.entries(ds.by_status).map(([k, v]) => `${k.replace(/_/g, ' ')} ${v}`).join(', ')}`);
+  if (a.daily_submissions?.length) lines.push(`Daily submissions: ${a.daily_submissions.map((x: any) => `${x.work_date}: ${x.chats_handled} chats, ${x.sales_added} sales`).join('; ')}`);
+  if (a.respond_daily_report?.length) lines.push(`respond.io report: ${a.respond_daily_report.map((x: any) => `${x.report_date}: ${x.conversations_assigned ?? '—'} assigned${x.conversations_closed != null ? `, ${x.conversations_closed} closed` : ''}`).join('; ')}`);
+  if (a.visa_cases?.length) lines.push(`Visa cases: ${a.visa_cases.length}`);
+  return lines.map((l, k) => (k ? `- ${l}` : l)).join('\n');
+}
+
 export async function runAssistant(client: AiClient, sb: any, history: { role: 'user' | 'assistant'; content: string }[], today: string, opts: { fastThinking?: boolean } = {}) {
   const msgs: any[] = history.map((m) => ({ role: m.role, content: m.content })); const used: string[] = []; const t0 = Date.now();
-  const late = () => `That question needed more time than allowed.${used.length ? ` I looked at: ${[...new Set(used)].join(', ')}.` : ''} Try a narrower question, for example one person and one day.`;
+  // A question about one named person: look their day up now, so the AI only has to write the answer.
+  let pre = ''; const lastQ = [...history].reverse().find((m) => m.role === 'user')?.content ?? '';
+  try {
+    const { data: ppl } = await sb.from('profiles').select('full_name').eq('is_active', true);
+    const who = namedPerson(lastQ, (ppl ?? []) as { full_name: string }[], today);
+    if (who) {
+      pre = await runTool('get_agent_activity', who, sb); used.push('get_agent_activity');
+      const k = msgs.length - 1 - [...msgs].reverse().findIndex((m) => m.role === 'user');
+      msgs[k] = { role: 'user', content: `${lastQ}\n\n[The Hub already looked this up: get_agent_activity(${JSON.stringify(who)}) returned:\n${pre}\nAnswer from this. Use another tool only if the question needs something it does not cover.]` };
+    }
+  } catch (e) { console.log('assistant prefetch failed', String((e as any)?.message ?? e).slice(0, 120)); }
+  const direct = () => { const sum = pre ? activitySummary(pre) : ''; return sum ? `The AI is slow right now, so here are the figures straight from the Hub:\n${sum}` : ''; };
+  const late = () => direct() || `That question needed more time than allowed.${used.length ? ` I looked at: ${[...new Set(used)].join(', ')}.` : ''} Try a narrower question, for example one person and one day.`;
   for (let i = 0; i < 5; i++) {
     const last = i === 4 || Date.now() - t0 > BUDGET_MS.value;
     let res: any;
     try {
       res = await timeout(client.messages.create({ model: MODEL, max_tokens: 1800, ...(opts.fastThinking ? { fast_thinking: true } : {}), system: assistantSystem(today) + (last ? '\nNo more lookups are possible now: answer from the data you already have, and say what you could not check.' : ''), tools: TOOLS, ...(last ? { tool_choice: { type: 'none' } } : {}), messages: msgs }), DEADLINE_MS.value - (Date.now() - t0));
-    } catch (e: any) { if (e?.timedOut) return { answer: late(), tools: used }; throw e; }
+    } catch (e: any) { if (e?.timedOut) return { answer: late(), tools: used }; if (direct()) { console.log('assistant ai failed, answered from data', String(e?.status ?? ''), String(e?.message ?? '').slice(0, 120)); return { answer: direct(), tools: used }; } throw e; }
     console.log('assistant round', i, 'ms', Date.now() - t0, res.stop_reason);
     if (res.stop_reason !== 'tool_use') return { answer: (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || 'I have no answer for that.', tools: used };
     msgs.push({ role: 'assistant', content: res.content });

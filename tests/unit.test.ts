@@ -5,7 +5,7 @@ import { normalizeStart, prevStart, periodEnd } from '../src/lib/periods';
 import { aggregate, compare, delta, fmtPct, type Metric } from '../src/lib/performance';
 import { parseWorkbook, SPEC } from '../src/lib/respond-import';
 import { buildSnapshot, parseEvaluation, analyzeSnapshot } from '../src/lib/ai/analyze';
-import { BUDGET_MS, DEADLINE_MS, runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
+import { BUDGET_MS, DEADLINE_MS, activitySummary, namedPerson, runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
 let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.resolve().then(f).then(() => { n++; console.log('PASS', name); }).catch((e) => { console.log('FAIL', name, '\n  ', e.message); process.exitCode = 1; });
 
 (async () => {
@@ -141,6 +141,19 @@ let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.re
     const out = JSON.parse(await runTool('get_attendance', { from: '2026-12-13', to: '2026-12-14' }, sb));
     assert.equal(out.shifts_scheduled, 2); assert.deepEqual(out.did_not_clock_in, ['Karim (2026-12-13 Morning)']);
     assert.equal(out.shifts.find((x: any) => x.name === 'Sara').status, 'late'); assert.deepEqual(out.active_staff_without_a_shift, ['Omar (visa)']);
+  });
+  await t('assistant: finds the one person a question names, and its dates', () => {
+    const ppl = [{ full_name: 'Karim Mostafa' }, { full_name: 'Karima Adel' }, { full_name: 'Omar Hassan' }, { full_name: 'Omar Said' }];
+    assert.deepEqual(namedPerson('Show me all the stats from the Sales Agent Karim when they were clocked in yesterday', ppl, '2026-12-16'), { name: 'Karim Mostafa', from: '2026-12-15', to: '2026-12-15' });
+    assert.deepEqual(namedPerson('how did karima adel do this month?', ppl, '2026-12-16'), { name: 'Karima Adel', from: '2026-12-01', to: '2026-12-16' });
+    assert.equal(namedPerson('How did Omar do?', ppl, '2026-12-16'), null);   // two Omars: let the AI ask
+    assert.equal(namedPerson('Who was late today?', ppl, '2026-12-16'), null);
+  });
+  await t('assistant: plain summary of a person\'s day when the AI cannot answer', () => {
+    const s = activitySummary(JSON.stringify({ person: 'Karim Mostafa (agent, sales)', from: '2026-12-15', to: '2026-12-15', shifts: [{ date: '2026-12-15', shift: 'Morning', clocked_in: '2026-12-15T07:05:00Z', clocked_out: '2026-12-15T15:00:00Z', late_minutes: 5, status: 'late' }],
+      breaks: [], daily_sheet: { leads: 12, sold: 3, sales_value_kwd: 410.5, conversion_pct: 25, follow_ups_set: 4, by_status: { sold: 3, follow_up: 4 } }, daily_submissions: [], respond_daily_report: [{ report_date: '2026-12-15', conversations_assigned: 40, conversations_closed: 31 }], visa_cases: [] }));
+    assert.match(s, /^Karim Mostafa \(agent, sales\), 2026-12-15/); assert.match(s, /in 09:05, out 17:00, 5 min late/); assert.match(s, /12 leads, 3 sold worth 410\.500 KWD, 25% conversion/); assert.match(s, /40 assigned, 31 closed/);
+    assert.equal(activitySummary('not json'), '');
   });
   console.log(`\n${n} passed`);
 })();

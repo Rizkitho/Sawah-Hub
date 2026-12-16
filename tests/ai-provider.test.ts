@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { aiErrorDetail, aiProvider, pickModel, resetModelCache, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
+import { ATTEMPT_MS, aiErrorDetail, aiProvider, pickModel, resetModelCache, fromGeminiResponse, isTransient, setRetryMs, geminiClient, isKeyError, isRateLimit, modelFor, toGeminiContents } from '../src/lib/ai/provider';
 import { runAssistant, TOOLS } from '../src/lib/ai/assistant';
 import { translateEgyptian } from '../src/lib/ai/translate';
 import { analyzeSnapshot } from '../src/lib/ai/analyze';
@@ -104,6 +104,15 @@ const sb = { from() { const q: any = { select: () => q, eq: () => q, gte: () => 
     assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-3.8-flash', 'gemini-2.5-flash']);
     assert.deepEqual(cfgs[0].thinkingConfig, { thinkingLevel: 'LOW' }); assert.deepEqual(cfgs[2].thinkingConfig, { thinkingBudget: 0 });
     resetModelCache();
+  });
+  await t('gemini: a model that hangs is abandoned after the time limit and the next one answers', async () => {
+    resetModelCache(); setRetryMs(0); ATTEMPT_MS.value = 30; const used: string[] = []; let aborted = false;
+    const ai = { models: {
+      list: async () => (async function* () { for (const n of ['gemini-3.8-flash', 'gemini-2.5-flash']) yield { name: `models/${n}`, supportedActions: ['generateContent'] }; })(),
+      generateContent: (p: any) => { used.push(p.model); if (p.model === 'gemini-3.8-flash') { p.config.abortSignal.addEventListener('abort', () => { aborted = true; }); return new Promise(() => {}); } return Promise.resolve(reply([{ text: 'ok' }])); } } };
+    const res = await geminiClient(ai, { GEMINI_API_KEY: 'g' }).messages.create({ model: 'claude-sonnet-4-6', fast_thinking: true, messages: [{ role: 'user', content: 'x' }] });
+    assert.equal(res.content[0].text, 'ok'); assert.deepEqual(used, ['gemini-3.8-flash', 'gemini-2.5-flash']); assert.ok(aborted);
+    ATTEMPT_MS.value = 14_000; resetModelCache();
   });
   console.log(`\n${n} AI provider tests passed`);
 })();
