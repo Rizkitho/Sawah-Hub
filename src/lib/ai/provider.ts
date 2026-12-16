@@ -158,6 +158,8 @@ export function geminiClient(ai: { models: GenModels }, env: Record<string, stri
         if (p.tool_choice?.type === 'none') config.toolConfig = { functionCallingConfig: { mode: 'NONE' } };
         const contents = toGeminiContents(p.messages);
         const run = async (model: string) => {
+          // Fast mode for interactive features: keep Gemini's hidden reasoning short so answers come back quickly.
+          if (p.fast_thinking) config.thinkingConfig = /^gemini-3/.test(model) ? { thinkingLevel: 'LOW' } : /^gemini-2\.5-pro/.test(model) ? { thinkingBudget: 512 } : { thinkingBudget: 0 };
           // Gemini often answers 500/503 ("model overloaded") for a moment; retry twice before giving up.
           for (let attempt = 0; ; attempt++) {
             try { return await ai.models.generateContent({ model, contents, config }); }

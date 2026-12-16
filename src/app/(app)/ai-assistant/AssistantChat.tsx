@@ -11,7 +11,7 @@ export function AssistantChat() {
     setMsgs(next); setText(''); setBusy(true); setErr('');
     try {
       const r = await fetch('/api/ai/admin-assistant', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ messages: next.map(({ role, content }) => ({ role, content })) }) });
-      const j = await r.json().catch(() => ({})); if (!r.ok) setErr(j.error ?? 'The assistant failed.'); else setMsgs([...next, { role: 'assistant', content: j.answer, tools: j.tools }]);
+      const j = await r.json().catch(() => ({})); if (!r.ok) setErr(j.error ?? (r.status === 504 ? 'The assistant took too long. Try a narrower question.' : 'The assistant failed.')); else setMsgs([...next, { role: 'assistant', content: j.answer, tools: j.tools }]);
     } catch { setErr('Could not reach the server.'); }
     setBusy(false);
   }

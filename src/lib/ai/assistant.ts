@@ -17,6 +17,7 @@ export const TOOLS = [
   { name: 'get_inquiries', description: 'Problems and questions employees sent to team leaders or management, with status and reply counts.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['open', 'in_progress', 'resolved'] } } } },
   { name: 'get_respond_metrics', description: 'respond.io SLA metrics for a Day, Week, Month or Year period compared with yesterday, last week, last month or last year. Includes per-agent changes.', input_schema: { type: 'object', properties: { period_type: { type: 'string', enum: ['day', 'week', 'month', 'year'] }, date: { type: 'string', description: 'any date inside the period, YYYY-MM-DD' } }, required: ['period_type', 'date'] } },
   { name: 'get_attendance', description: 'Clock-in records between two Cairo dates: every scheduled shift with who clocked in, when, minutes late, and who did not clock in at all. Also lists active staff who had no shift in the range. Use this for any question about clocking in, lateness, absence or punctuality.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } } },
+  { name: 'get_agent_activity', description: 'Everything about ONE employee between two Cairo dates in a single lookup: shifts with clock-in/out and lateness, breaks, sales daily-sheet totals (leads by status, source, sold, sales value in KWD), daily submissions, respond.io daily report figures, visa cases they created or processed. Use this first for any question about a named person\'s stats, work or day.', input_schema: { type: 'object', properties: { name: { type: 'string', description: 'part of the person\'s name, e.g. Karim' }, from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['name'] } },
   { name: 'get_daily_sheets', description: 'Sales daily sheets between two dates: per agent per day, leads, sold, no reply, follow-ups, incomplete leads, and whether the sheet was submitted.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } } },
   { name: 'get_sla_notes', description: 'Mentor SLA audit entries: snoozed chats, improperly answered chats and mentor notes.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
   { name: 'get_visa_cases', description: 'Client visa cases for Kuwaiti nationals with status and checklist progress.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['collecting', 'submitted', 'processing', 'pending_review', 'returned', 'approved'] }, query: { type: 'string' } } } },
@@ -90,6 +91,36 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
       return cap({ from, to, shifts_scheduled: rows.length, did_not_clock_in: rows.filter((r: any) => r.status === 'did_not_clock_in').map((r: any) => `${r.name} (${r.date} ${r.shift})`),
         shifts: rows, active_staff_without_a_shift: (act ?? []).filter((p: any) => !withShift.has(p.id)).map((p: any) => `${p.full_name} (${p.department})`) });
     }
+    case 'get_agent_activity': {
+      const q = clean(input.name).toLowerCase(); if (!q) throw new Error('name is required');
+      const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : to;
+      const people = [...P.values()].filter((p: any) => String(p.full_name ?? '').toLowerCase().includes(q));
+      if (!people.length) return cap({ error: `No employee matches "${input.name}"`, employees: [...P.values()].map((p: any) => p.full_name) });
+      if (people.length > 1) return cap({ error: 'More than one employee matches; ask which one', matches: people.map((p: any) => `${p.full_name} (${p.role}, ${p.department})`) });
+      const me: any = people[0]; const id = me.id;
+      const day = (t: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo' }).format(new Date(t));
+      const [sh, leads, subs, dcr, cases, br] = await Promise.all([
+        sb.from('shifts').select('id,shift_label,start_at,end_at').eq('user_id', id).gte('start_at', `${addDays(from, -1)}T00:00:00Z`).lt('start_at', `${addDays(to, 1)}T23:59:59Z`).order('start_at'),
+        sb.from('daily_leads').select('*').eq('agent_id', id).gte('work_date', from).lte('work_date', to).limit(2000),
+        sb.from('daily_submissions').select('work_date,chats_handled,sales_added,notes').eq('user_id', id).gte('work_date', from).lte('work_date', to),
+        sb.from('daily_conversation_reports').select('*').eq('profile_id', id).gte('report_date', from).lte('report_date', to),
+        sb.from('visa_cases').select('case_no,client_name,country,status,created_by,assigned_visa,created_at,submitted_at,appointment_at').or(`created_by.eq.${id},assigned_visa.eq.${id}`).gte('updated_at', `${addDays(from, -1)}T00:00:00Z`).limit(50),
+        sb.from('break_requests').select('minutes,reason,status,started_at,ended_at,created_at').eq('requester_id', id).gte('created_at', `${addDays(from, -1)}T00:00:00Z`).lte('created_at', `${addDays(to, 1)}T23:59:59Z`),
+      ]);
+      const shifts = (sh.data ?? []).filter((x: any) => day(x.start_at) >= from && day(x.start_at) <= to);
+      const { data: at } = shifts.length ? await sb.from('attendance').select('shift_id,clocked_in_at,clocked_out_at,late_minutes,punctuality').in('shift_id', shifts.map((x: any) => x.id)) : { data: [] };
+      const A = new Map((at ?? []).map((a: any) => [a.shift_id, a])); const now = Date.now();
+      const L: any[] = leads.data ?? []; const by = (k: string) => L.reduce((m: any, l: any) => { const v = l[k] ?? 'not set'; m[v] = (m[v] ?? 0) + 1; return m; }, {});
+      const sold = L.filter((l) => l.status === 'sold');
+      const value = sold.reduce((n, l) => n + (Number(l.sale_amount_kwd) || 0), 0);
+      const { data: sheets } = await sb.from('daily_sheets').select('work_date,submitted_at').eq('agent_id', id).gte('work_date', from).lte('work_date', to);
+      return cap({ person: `${me.full_name} (${me.role}, ${me.department})`, from, to,
+        shifts: shifts.map((x: any) => { const a: any = A.get(x.id); return { date: day(x.start_at), shift: x.shift_label, start: x.start_at, end: x.end_at, clocked_in: a?.clocked_in_at ?? null, clocked_out: a?.clocked_out_at ?? null, late_minutes: a?.late_minutes ?? null, status: a ? a.punctuality : Date.parse(x.start_at) > now ? 'not_started_yet' : 'did_not_clock_in' }; }),
+        breaks: br.data ?? [],
+        daily_sheet: { leads: L.length, by_status: by('status'), by_source: by('source'), sold: sold.length, sold_quantity: sold.reduce((n, l) => n + (l.sold_qty ?? 0), 0), sales_value_kwd: Math.round(value * 1000) / 1000, conversion_pct: L.length ? Math.round((sold.length / L.length) * 1000) / 10 : null, follow_ups_set: L.filter((l) => l.follow_up_on).length, sheets: sheets ?? [] },
+        daily_submissions: subs.data ?? [], respond_daily_report: (dcr.data ?? []).map((r: any) => ({ ...r, id: undefined, profile_id: undefined, uploaded_by: undefined })),
+        visa_cases: (cases.data ?? []).map((c: any) => ({ case: `VC-${c.case_no}`, client: c.client_name, country: c.country, status: c.status, role: c.created_by === id ? 'sales agent' : 'visa agent', created: c.created_at, appointment: c.appointment_at })) });
+    }
     case 'get_daily_sheets': {
       const to = isIsoDate(input.to) ? input.to : cairoToday(), from = isIsoDate(input.from) ? input.from : addDays(to, -6);
       const { data: leads } = await sb.from('daily_leads').select('agent_id,work_date,status,follow_up_on,missing_reason,guests,sold_qty,country,source').gte('work_date', from).lte('work_date', to).limit(5000);
@@ -136,24 +167,27 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
 }
 export const assistantSystem = (today: string) => `You are the private operations assistant for the admin of Sawah, a visa and travel services company whose clients are all Kuwaiti nationals. Today is ${today} (Cairo time, UTC+2/+3).
 You can only read data through the provided tools. You cannot change anything. Private direct messages between employees are off limits and not available to you; if asked about them, say so plainly.
-Always use the tools to get facts before answering, using as few lookups as possible (one wide date range beats several narrow ones); never guess numbers or names. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
+Always use the tools to get facts before answering, using as few lookups as possible (one wide date range beats several narrow ones; for a named person use get_agent_activity); never guess numbers or names. "Yesterday" is ${addDays(today, -1)}. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
 
-// The route has 60 s on Vercel. After BUDGET_MS of lookups, the model must answer with what it has (no more tools).
-export const BUDGET_MS = { value: 35_000 };
-export async function runAssistant(client: AiClient, sb: any, history: { role: 'user' | 'assistant'; content: string }[], today: string) {
+// The route has 60 s on Vercel. Lookups stop after BUDGET_MS; every AI call is cut off at the overall DEADLINE_MS so the
+// route always answers in time, with what was found so far if the final call is too slow.
+export const BUDGET_MS = { value: 28_000 }; export const DEADLINE_MS = { value: 50_000 };
+const timeout = <T,>(p: Promise<T>, ms: number) => new Promise<T>((ok, no) => { const t = setTimeout(() => no(Object.assign(new Error('AI call timed out'), { timedOut: true })), Math.max(ms, 1)); p.then((v) => { clearTimeout(t); ok(v); }, (e) => { clearTimeout(t); no(e); }); });
+export async function runAssistant(client: AiClient, sb: any, history: { role: 'user' | 'assistant'; content: string }[], today: string, opts: { fastThinking?: boolean } = {}) {
   const msgs: any[] = history.map((m) => ({ role: m.role, content: m.content })); const used: string[] = []; const t0 = Date.now();
-  for (let i = 0; i < 6; i++) {
-    const last = i === 5 || Date.now() - t0 > BUDGET_MS.value;
-    const res = await client.messages.create({ model: MODEL, max_tokens: 1800, system: assistantSystem(today) + (last ? '\nNo more lookups are possible now: answer from the data you already have, and say what you could not check.' : ''), tools: TOOLS, ...(last ? { tool_choice: { type: 'none' } } : {}), messages: msgs });
+  const late = () => `That question needed more time than allowed.${used.length ? ` I looked at: ${[...new Set(used)].join(', ')}.` : ''} Try a narrower question, for example one person and one day.`;
+  for (let i = 0; i < 5; i++) {
+    const last = i === 4 || Date.now() - t0 > BUDGET_MS.value;
+    let res: any;
+    try {
+      res = await timeout(client.messages.create({ model: MODEL, max_tokens: 1800, ...(opts.fastThinking ? { fast_thinking: true } : {}), system: assistantSystem(today) + (last ? '\nNo more lookups are possible now: answer from the data you already have, and say what you could not check.' : ''), tools: TOOLS, ...(last ? { tool_choice: { type: 'none' } } : {}), messages: msgs }), DEADLINE_MS.value - (Date.now() - t0));
+    } catch (e: any) { if (e?.timedOut) return { answer: late(), tools: used }; throw e; }
+    console.log('assistant round', i, 'ms', Date.now() - t0, res.stop_reason);
     if (res.stop_reason !== 'tool_use') return { answer: (res.content as any[]).filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim() || 'I have no answer for that.', tools: used };
     msgs.push({ role: 'assistant', content: res.content });
-    const results: any[] = [];
-    for (const b of res.content as any[]) {
-      if (b.type !== 'tool_use') continue; used.push(b.name);
-      let out: string; try { out = await runTool(b.name, b.input ?? {}, sb); } catch (e: any) { out = `Error: ${e.message}`; }
-      results.push({ type: 'tool_result', tool_use_id: b.id, content: out });
-    }
-    msgs.push({ role: 'user', content: results });
+    const calls = (res.content as any[]).filter((b) => b.type === 'tool_use'); used.push(...calls.map((b) => b.name));
+    const outs = await Promise.all(calls.map(async (b) => { try { return await runTool(b.name, b.input ?? {}, sb); } catch (e: any) { return `Error: ${e.message}`; } }));
+    msgs.push({ role: 'user', content: calls.map((b, k) => ({ type: 'tool_result', tool_use_id: b.id, content: outs[k] })) });
   }
-  return { answer: 'I could not finish that question within the allowed number of lookups. Try asking something narrower.', tools: used };
+  return { answer: late(), tools: used };
 }

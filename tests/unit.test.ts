@@ -5,7 +5,7 @@ import { normalizeStart, prevStart, periodEnd } from '../src/lib/periods';
 import { aggregate, compare, delta, fmtPct, type Metric } from '../src/lib/performance';
 import { parseWorkbook, SPEC } from '../src/lib/respond-import';
 import { buildSnapshot, parseEvaluation, analyzeSnapshot } from '../src/lib/ai/analyze';
-import { BUDGET_MS, runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
+import { BUDGET_MS, DEADLINE_MS, runAssistant, runTool, TOOLS } from '../src/lib/ai/assistant';
 let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.resolve().then(f).then(() => { n++; console.log('PASS', name); }).catch((e) => { console.log('FAIL', name, '\n  ', e.message); process.exitCode = 1; });
 
 (async () => {
@@ -105,13 +105,31 @@ let n = 0; const t = (name: string, f: () => void | Promise<void>) => Promise.re
   });
   await t('assistant: tool errors are returned to the model, not thrown; loop is bounded', async () => {
     let i = 0; const client = { messages: { create: async () => { i++; return { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't' + i, name: 'search_group_messages', input: { channel: 'dm' } }] }; } } };
-    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); assert.equal(i, 6); assert.match(r.answer, /narrower/);
+    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); assert.equal(i, 5); assert.match(r.answer, /narrower/);
   });
   await t('assistant: after the time budget the model must answer without more lookups', async () => {
     const calls: any[] = []; BUDGET_MS.value = -1;
     const client = { messages: { create: async (p: any) => { calls.push(p); return p.tool_choice?.type === 'none' ? { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Partial answer.' }] } : { stop_reason: 'tool_use', content: [{ type: 'tool_use', id: 't', name: 'get_current_roster', input: {} }] }; } } };
-    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); BUDGET_MS.value = 35_000;
+    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); BUDGET_MS.value = 28_000;
     assert.equal(r.answer, 'Partial answer.'); assert.equal(calls.length, 1); assert.match(calls[0].system, /No more lookups/);
+  });
+  await t('assistant: a slow AI call is cut off before the hosting limit with a clear answer', async () => {
+    DEADLINE_MS.value = 50; const client = { messages: { create: () => new Promise((r) => setTimeout(() => r({ stop_reason: 'end_turn', content: [{ type: 'text', text: 'late' }] }), 400)) } };
+    const r = await runAssistant(client, fakeSb([]), [{ role: 'user', content: 'x' }], '2026-12-13'); DEADLINE_MS.value = 50_000;
+    assert.match(r.answer, /more time than allowed/);
+  });
+  await t('assistant: agent activity tool gives one person\'s shifts, clock-ins and sheet totals', async () => {
+    const rows: Record<string, any[]> = {
+      profiles: [{ id: 'u2', full_name: 'Karim Sales Agent', role: 'agent', department: 'sales' }, { id: 'u1', full_name: 'Sara Sales Agent', role: 'agent', department: 'sales' }],
+      shifts: [{ id: 's2', shift_label: 'Morning', start_at: '2026-12-15T07:00:00Z', end_at: '2026-12-15T15:00:00Z' }],
+      attendance: [{ shift_id: 's2', clocked_in_at: '2026-12-15T07:10:00Z', clocked_out_at: '2026-12-15T15:02:00Z', late_minutes: 10, punctuality: 'late' }],
+      daily_leads: [{ status: 'sold', sold_qty: 2, sale_amount_kwd: 120.5, source: 'respond.io' }, { status: 'no_reply', source: 'WhatsApp' }, { status: 'sold', sold_qty: 1, sale_amount_kwd: 80, source: 'respond.io' }],
+    };
+    const sb = { from(tb: string) { const q: any = { select: () => q, eq: () => q, in: () => q, or: () => q, gte: () => q, lte: () => q, lt: () => q, order: () => q, limit: () => q, then: (res: any) => res({ data: rows[tb] ?? [] }) }; return q; } };
+    const out = JSON.parse(await runTool('get_agent_activity', { name: 'karim', from: '2026-12-15', to: '2026-12-15' }, sb));
+    assert.match(out.person, /Karim/); assert.equal(out.shifts[0].late_minutes, 10); assert.equal(out.daily_sheet.leads, 3);
+    assert.equal(out.daily_sheet.sold, 2); assert.equal(out.daily_sheet.sales_value_kwd, 200.5); assert.equal(out.daily_sheet.conversion_pct, 66.7);
+    const many = JSON.parse(await runTool('get_agent_activity', { name: 'sales' }, sb)); assert.match(many.error, /More than one/);
   });
   await t('assistant: attendance tool lists who did not clock in and who had no shift', async () => {
     const rows: Record<string, any[]> = {
