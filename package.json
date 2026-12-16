@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
-    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts && tsx tests/ai-provider.test.ts && tsx tests/daily-sheet.test.ts && tsx tests/dashboard.test.ts && tsx tests/arabic.test.ts",
+    "test": "tsx tests/unit.test.ts && tsx tests/daily.test.ts && tsx tests/features.test.ts && tsx tests/ai-provider.test.ts && tsx tests/daily-sheet.test.ts && tsx tests/dashboard.test.ts && tsx tests/visa-daily.test.ts && tsx tests/arabic.test.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
@@ -15,6 +15,7 @@
     "@google/genai": "^3.9.0",
     "@supabase/ssr": "^0.5.2",
     "@supabase/supabase-js": "^2.47.10",
+    "fflate": "^0.8.4",
     "lucide-react": "^0.468.0",
     "next": "^15.1.0",
     "next-themes": "^0.4.4",

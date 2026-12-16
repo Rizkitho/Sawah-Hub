@@ -2,8 +2,11 @@ import Link from 'next/link';
 import type { Profile } from '@/lib/types';
 import { addDays, cairoToday } from '@/lib/periods';
 import { createClient } from '@/lib/supabase/server';
-import { dayTotals, SOURCE_LABEL, type Lead } from '@/lib/daily-sheet';
-import { byChannel, conversionByDay, RANGES, soldByDay, targetProgress } from '@/lib/dashboard';
+import { dayTotals, kwd, SOURCE_LABEL, type Lead } from '@/lib/daily-sheet';
+import { NAV } from '@/lib/permissions';
+import { LiveRefresh } from '@/components/LiveRefresh';
+import { AUTO_KIND_LABEL, taskHref } from '@/lib/tasks';
+import { byChannel, conversionByDay, DEFAULT_TARGET_KWD, RANGES, soldByDay, targetProgress } from '@/lib/dashboard';
 import { BarList, LineChart, TargetBar } from '@/components/Charts';
 import { closeFollowUp, createTask, deleteTask, setTarget, setTaskStatus } from './actions';
 
@@ -18,33 +21,36 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
   const setsTargets = ['admin', 'management'].includes(p.role) || (p.role === 'team_leader' && p.department === 'sales');
   const from = addDays(today, -(range - 1)); const monthStart = `${today.slice(0, 7)}-01`; const since = from < monthStart ? from : monthStart;
 
-  const [{ data: leadsRaw }, { data: agents }, { data: targets }, { data: tasks }, { data: follow }, { data: people }] = await Promise.all([
-    salesView ? sb.from('daily_leads').select('agent_id,work_date,status,source').gte('work_date', since).lte('work_date', today).limit(20000) : Promise.resolve({ data: [] as any[] }),
+  const [{ data: leadsRaw }, { data: agents }, { data: targets }, { data: tasks }, { data: follow }, { data: people }, { data: defCfg }] = await Promise.all([
+    salesView ? sb.from('daily_leads').select('agent_id,work_date,status,source,sale_amount_kwd').gte('work_date', since).lte('work_date', today).limit(20000) : Promise.resolve({ data: [] as any[] }),
     sb.from('profiles').select('id,full_name').eq('department', 'sales').eq('role', 'agent').eq('is_active', true).order('full_name'),
-    salesView ? sb.from('sales_targets').select('agent_id,target_sales').eq('month', monthStart) : Promise.resolve({ data: [] as any[] }),
-    sb.from('tasks').select('id,title,details,assignee_id,created_by,due_on,status,done_at').or(`status.eq.open,done_at.gte.${addDays(today, -7)}`).order('status').order('due_on', { ascending: true, nullsFirst: false }).limit(60),
+    salesView ? sb.from('sales_targets').select('agent_id,target_kwd').eq('month', monthStart) : Promise.resolve({ data: [] as any[] }),
+    sb.from('tasks').select('id,title,details,assignee_id,created_by,due_on,status,done_at,link,auto_kind').or(`status.eq.open,done_at.gte.${addDays(today, -7)}`).order('status').order('due_on', { ascending: true, nullsFirst: false }).limit(60),
     salesView ? sb.from('daily_leads').select('id,agent_id,mobile,country,request_details,source,follow_up_on,comments').eq('status', 'follow_up').is('followup_done_at', null).lte('follow_up_on', addDays(today, 7)).order('follow_up_on').limit(40) : Promise.resolve({ data: [] as any[] }),
     assigns ? sb.from('profiles').select('id,full_name,department').eq('is_active', true).order('full_name') : Promise.resolve({ data: [] as any[] }),
+    sb.from('app_settings').select('value').eq('key', 'sales_target_kwd').maybeSingle(),
   ]);
-  const all = (leadsRaw ?? []) as Pick<Lead, 'agent_id' | 'work_date' | 'status' | 'source'>[];
+  const defaultKwd = Number(defCfg?.value) > 0 ? Number(defCfg!.value) : DEFAULT_TARGET_KWD;
+  const all = (leadsRaw ?? []) as (Pick<Lead, 'agent_id' | 'work_date' | 'status' | 'source'> & { sale_amount_kwd: number | null })[];
   const inRange = all.filter((l) => l.work_date >= from);
   const team = (agents ?? []) as { id: string; full_name: string }[];
   const shown = salesAgent ? team.filter((a) => a.id === p.id) : team;
   const name = new Map<string, string>([...((people ?? []) as any[]), ...team].map((x: any) => [x.id, x.full_name]));
-  const tot = dayTotals(inRange); const prog = targetProgress(all, (targets ?? []) as any[], shown, today);
+  const tot = dayTotals(inRange); const prog = targetProgress(all, (targets ?? []) as any[], shown, today, defaultKwd);
   const perAgent = !salesAgent && team.length >= 2 && team.length <= 3;
   const assignable = ((people ?? []) as any[]).filter((x) => x.id !== p.id && (p.role !== 'team_leader' || x.department === p.department));
   const myTasks = ((tasks ?? []) as any[]); const openTasks = myTasks.filter((t) => t.status === 'open');
 
   return (
     <div className="space-y-5">
+      <LiveRefresh tables={['tasks']} />
       {salesView && <>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-semibold">{salesAgent ? 'My sales' : 'Sales team'}</h2>
           <nav className="flex gap-1 text-sm" aria-label="Time range">{RANGES.map((r) => <Link key={r} href={`/dashboard?range=${r}`} className={`rounded px-2 py-1 ${r === range ? 'bg-[#14284b] text-white' : 'border border-line'}`}>{`Last ${r} days`}</Link>)}</nav>
         </div>
         <section className="grid gap-3 sm:grid-cols-4">
-          {[['Leads', tot.total], ['Sold', tot.sold], ['Conversion', `${tot.conversion}%`], ['No reply', tot.noReply]].map(([l, v]) =>
+          {[['Leads', tot.total], ['Sold', `${tot.sold} · ${kwd(tot.value)}`], ['Conversion', `${tot.conversion}%`], ['No reply', tot.noReply]].map(([l, v]) =>
             <div key={l as string} className={card}><div className="text-xs text-muted">{l}</div><div className="text-2xl font-semibold tabular-nums">{v}</div></div>)}
         </section>
         <section className={card}><h3 className="mb-2 font-semibold">Sales history: sold per day</h3>
@@ -56,20 +62,21 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
             <BarList label="Leads by channel" rows={byChannel(inRange).map((c) => ({ key: c.key, label: c.label, value: c.leads, note: `${c.sold} sold (${c.leads ? Math.round((100 * c.sold) / c.leads) : 0}%)` }))} /></section>
         </div>
         <section className={card}>
-          <h3 className="mb-3 font-semibold">Plans: {new Date(`${monthStart}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} sales targets</h3>
-          <ul className="space-y-3">{prog.map((g) => (
-            <li key={g.id} className="grid items-center gap-2 text-sm sm:grid-cols-[10rem_1fr_14rem]">
+          <h3 className="font-semibold">Plans: {new Date(`${monthStart}T12:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric' })} sales targets</h3>
+          <p className="mb-3 text-xs text-muted">{`Each sales agent aims for ${kwd(defaultKwd)} of sales a month. The black line shows where they should be by today.`}</p>
+          <ul className="space-y-4">{prog.map((g) => (
+            <li key={g.id} className="grid items-center gap-2 text-sm sm:grid-cols-[10rem_1fr_17rem]">
               <span className="font-medium">{g.name}</span>
-              {g.target !== null ? <><TargetBar sold={g.sold} target={g.target} expected={g.expected!} />
-                <span className="tabular-nums">{g.sold} / {g.target} sold · {g.onPace ? <span className="text-green-700">✓ on pace</span> : <span className="text-amber-700">⚠ behind ({g.expected} by today)</span>}</span></>
-                : <><span className="text-muted">{g.sold} sold this month</span><span className="text-muted">No target set</span></>}
+              <TargetBar sold={g.value} target={g.target} expected={g.expected} />
+              <span className="tabular-nums">{kwd(g.value)} / {kwd(g.target)}{g.custom && <span className="text-muted"> (set)</span>} · {g.onPace ? <span className="text-green-700">✓ on pace</span> : <span className="text-amber-700">⚠ behind ({kwd(Math.round(g.expected))} by today)</span>}
+                <span className="block text-xs text-muted">{g.value >= g.target ? 'Target reached' : g.perDay !== null ? `Needs ${kwd(Math.ceil(g.perDay))} a day to reach it` : 'Last day of the month'} · {`On track for ${kwd(Math.round(g.projected))}`}{g.unpriced > 0 && <b className="text-amber-700">{` · ${g.unpriced} sale(s) without an amount`}</b>}</span></span>
             </li>))}
             {!prog.length && <li className="text-muted">No sales agents.</li>}
           </ul>
           {setsTargets && team.length > 0 && <form action={setTarget} className="mt-4 flex flex-wrap items-end gap-2 border-t border-line pt-3 text-sm">
-            <label>Agent<select name="agent" className="field mt-1">{team.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}</select></label>
+            <label>Agent<select name="agent" className="field mt-1"><option value="all">All sales agents</option>{team.map((a) => <option key={a.id} value={a.id}>{a.full_name}</option>)}</select></label>
             <label>Month<input type="month" name="month" defaultValue={today.slice(0, 7)} className="field mt-1" /></label>
-            <label>Target (sales)<input type="number" name="target_sales" min={0} max={9999} required className="field mt-1 w-28" /></label>
+            <label>Target (KWD)<input type="number" name="target_kwd" min={0} step="0.001" defaultValue={defaultKwd} required className="field mt-1 w-32" /></label>
             <button className="btn-quiet">Save target</button></form>}
         </section>
       </>}
@@ -87,7 +94,10 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
                   <div className={t.status === 'done' ? 'text-muted line-through' : 'font-medium'}>{t.title}</div>
                   <div className="text-xs text-muted">{t.assignee_id === p.id ? `From ${name.get(t.created_by) ?? 'your manager'}` : `For ${name.get(t.assignee_id) ?? 'someone'}`}{t.due_on && ` · due ${short(t.due_on)}`}{overdue && <b className="text-red-700"> · overdue</b>}</div>
                   {t.details && <div className="text-xs">{t.details}</div>}
+                  {t.status === 'done' ? <div className="text-xs text-green-700">✓ Finished {t.done_at ? new Date(t.done_at).toLocaleString('en-GB', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : ''}{t.assignee_id !== p.id && ` by ${name.get(t.assignee_id) ?? ''}`}</div>
+                    : t.auto_kind && <div className="text-xs text-muted">{`Ticks itself when: ${AUTO_KIND_LABEL[t.auto_kind as keyof typeof AUTO_KIND_LABEL]}`}</div>}
                 </div>
+                {t.status === 'open' && taskHref(t) && t.assignee_id === p.id && <Link href={taskHref(t)!} className="btn !px-2 !py-0.5 whitespace-nowrap text-xs">Go to page →</Link>}
                 {assigns && t.created_by === p.id && <form action={deleteTask}><input type="hidden" name="id" value={t.id} /><button className="text-xs text-muted underline">Remove</button></form>}
               </li>); })}
             {!myTasks.length && <li className="text-sm text-muted">No tasks.</li>}
@@ -97,11 +107,13 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
             <select name="assignee" className="field" aria-label="Assign to">{assignable.map((x: any) => <option key={x.id} value={x.id}>{x.full_name} ({x.department})</option>)}</select>
             <input type="date" name="due_on" aria-label="Due date" className="field" />
             <input name="details" placeholder="Details (optional)" className="field sm:col-span-2" />
+            <select name="link" aria-label="Page the task opens" className="field" defaultValue=""><option value="">Opens page: none</option>{NAV.filter((n) => n.href !== '/dashboard').map((n) => <option key={n.href} value={n.href}>{`Opens page: ${n.label}`}</option>)}</select>
+            <select name="auto_kind" aria-label="Done automatically when" className="field" defaultValue=""><option value="">Ticked by the person</option>{Object.entries(AUTO_KIND_LABEL).map(([k, l]) => <option key={k} value={k}>{`Ticks itself when: ${l}`}</option>)}</select>
             <button className="btn-quiet sm:col-span-2 sm:justify-self-start">Assign task</button></form>}
         </section>
 
         {salesView && <section className={card}>
-          <h3 className="mb-2 font-semibold">Client follow-ups due <span className="text-sm font-normal text-muted">(next 7 days and overdue)</span></h3>
+          <h3 id="follow-ups" className="mb-2 scroll-mt-20 font-semibold">Client follow-ups due <span className="text-sm font-normal text-muted">(next 7 days and overdue)</span></h3>
           <ul className="space-y-2">{((follow ?? []) as any[]).map((f) => {
             const overdue = f.follow_up_on < today, isToday = f.follow_up_on === today;
             return (

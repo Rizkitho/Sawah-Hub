@@ -4,10 +4,10 @@ import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { CURRENT_PHASE, NAV } from '@/lib/permissions';
-import type { Role } from '@/lib/types';
+import type { Dept, Role } from '@/lib/types';
 import { tk, type Lang } from '@/lib/i18n';
 
-export function Sidebar({ role, lang = 'en' }: { role: Role; lang?: Lang }) {
+export function Sidebar({ role, dept, lang = 'en' }: { role: Role; dept?: Dept; lang?: Lang }) {
   const path = usePathname();
   const [unread, setUnread] = useState({ chat: 0, dm: 0 });
   useEffect(() => {
@@ -24,7 +24,7 @@ export function Sidebar({ role, lang = 'en' }: { role: Role; lang?: Lang }) {
   }, [path]);
   return (
     <nav aria-label="Main" className="flex gap-1 overflow-x-auto p-2 md:w-60 md:flex-col md:overflow-visible md:p-3">
-      {NAV.filter((n) => n.roles.includes(role)).map((n) => {
+      {NAV.filter((n) => n.roles.includes(role) && (!n.depts || !['agent', 'team_leader'].includes(role) || (dept != null && n.depts.includes(dept)))).map((n) => {
         const live = n.phase <= CURRENT_PHASE;
         const active = path.startsWith(n.href);
         const base = 'whitespace-nowrap rounded-md px-3 py-2 text-sm';

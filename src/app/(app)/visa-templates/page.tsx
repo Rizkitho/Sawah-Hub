@@ -7,6 +7,8 @@ import type { Item } from '@/lib/checklist';
 import { DemoNotice } from '@/components/DemoNotice';
 import { Flash } from '@/components/Flash';
 import { AVAIL_UI, REGIONS, REGION_LABEL, type Availability } from '@/lib/visa-template-meta';
+import { matches, searchText } from '@/lib/country-search';
+import { TemplateSearch } from './TemplateSearch';
 
 export default async function Templates({ searchParams }: { searchParams: Promise<{ q?: string; country?: string; region?: string; ok?: string; error?: string }> }) {
   const p = await requireProfile();
@@ -15,10 +17,11 @@ export default async function Templates({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const { data } = await supabase.from('visa_requirements').select('id,country,visa_type,processing_time,is_active,photo_specs,processing_notes,checklist,region,availability,submission_centre,appointment_fee,embassy_fee,visa_documents(count)').order('country').order('visa_type');
   const all = (data ?? []) as any[];
-  const countries = [...new Set(all.map((t) => t.country as string))];
-  const q = (sp.q ?? '').toLowerCase().trim();
+  // The country list follows the region chosen, so the two dropdowns never contradict each other.
+  const countries = [...new Set(all.filter((t) => !sp.region || t.region === sp.region).map((t) => t.country as string))];
+  const q = (sp.q ?? '').trim();
   const list = all.filter((t) => (!sp.country || t.country === sp.country) && (!sp.region || t.region === sp.region) &&
-    (!q || [t.country, t.visa_type, t.processing_notes, t.photo_specs, t.submission_centre, ...(t.checklist as Item[]).map((i) => i.label)].join(' ').toLowerCase().includes(q)));
+    (!q || matches(searchText(t.country, [t.visa_type, t.processing_notes, t.photo_specs, t.submission_centre, REGION_LABEL[t.region as keyof typeof REGION_LABEL], ...(t.checklist as Item[]).map((i) => i.label)]), q)));
   const groups = new Map<string, any[]>(); list.forEach((t) => groups.set(t.country, [...(groups.get(t.country) ?? []), t]));
   return (
     <div className="space-y-5">
@@ -27,13 +30,8 @@ export default async function Templates({ searchParams }: { searchParams: Promis
         {edit && <Link href="/visa-templates/new" className="btn">Add template</Link>}
       </div>
       <Flash ok={sp.ok} error={sp.error} />
-      <form className="flex flex-wrap gap-2" role="search">
-        <input name="q" defaultValue={sp.q} placeholder="Search country, visa type or requirement" aria-label="Search templates" className="field !w-auto min-w-64 flex-1" />
-        <select name="region" defaultValue={sp.region ?? ''} aria-label="Region" className="field !w-auto"><option value="">All regions</option>{REGIONS.map((r) => <option key={r} value={r}>{REGION_LABEL[r]}</option>)}</select>
-        <select name="country" defaultValue={sp.country ?? ''} aria-label="Country" className="field !w-auto"><option value="">All countries</option>{countries.map((c) => <option key={c}>{c}</option>)}</select>
-        <button className="btn">Search</button>{(sp.q || sp.country || sp.region) && <Link href="/visa-templates" className="btn-quiet">Clear</Link>}
-      </form>
-      {!list.length && <p className="text-muted">{sp.q || sp.country || sp.region ? 'No templates match your search.' : edit ? 'No templates yet. Use Add template to create the first one.' : 'No templates have been added yet.'}</p>}
+      <TemplateSearch q={sp.q ?? ''} region={sp.region ?? ''} country={sp.country ?? ''} regions={REGIONS.map((r) => [r, REGION_LABEL[r]] as [string, string])} countries={countries} />
+      {!list.length && <p className="text-muted">{sp.q || sp.country || sp.region ? `No templates match your search${sp.country || sp.region ? ' with the region or country chosen' : ''}. Try Clear.` : edit ? 'No templates yet. Use Add template to create the first one.' : 'No templates have been added yet.'}</p>}
       {[...groups.entries()].map(([country, items]) => (
         <section key={country} className="space-y-2">
           <h2 className="font-medium text-muted">{country}</h2>

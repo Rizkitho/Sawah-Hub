@@ -26,7 +26,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       {!hasSupabase() && <div className="bg-warn/15 px-4 py-2 text-center text-sm">{t(lang, 'shell.demo')}</div>}
       <TopBar profile={profile} brand={brand} logo={logo} lang={lang} shifts={shifts} attendance={attendance} />
       <div className="mx-auto flex max-w-7xl flex-col md:flex-row">
-        <Sidebar role={profile.role} lang={lang} />
+        <Sidebar role={profile.role} dept={profile.department} lang={lang} />
         <main className="min-w-0 flex-1 p-4 md:p-6">{children}</main>
       </div>
     </>

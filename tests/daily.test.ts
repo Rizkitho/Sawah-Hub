@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import * as XLSX from 'xlsx';
-import { parseDailyReport, DAILY_HEADERS } from '../src/lib/daily-report-import';
+import { parseDailyReport, DAILY_HEADERS, googleSheetCsvUrl } from '../src/lib/daily-report-import';
 import { compareDaily, flagFor, type Person, type ReportRow } from '../src/lib/daily-compare';
 let n = 0; const t = (name: string, f: () => void) => Promise.resolve().then(f).then(() => { n++; console.log('PASS', name); }).catch((e) => { console.log('FAIL', name, '\n  ', e.message); process.exitCode = 1; });
-const H = [...DAILY_HEADERS];
+const H = [...DAILY_HEADERS, 'Comment'];
 const xlsx = (aoa: unknown[][]) => { const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'S'); return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }); };
 
 (async () => {
@@ -26,7 +26,7 @@ const xlsx = (aoa: unknown[][]) => { const wb = XLSX.utils.book_new(); XLSX.util
     assert.deepEqual(r.missing, []); assert.deepEqual(r.extra, ['shift']); assert.equal(r.rows[0].comment, 'ok');
   });
   await t('missing columns are named', () => {
-    const r = parseDailyReport(xlsx([['User', 'Conversations Assigned'], ['A', 1]])); assert.deepEqual(r.missing, ['Average First Assignment to First Response Time', 'Comment']); assert.equal(r.rows.length, 0);
+    const r = parseDailyReport(xlsx([['User', 'Conversations Assigned'], ['A', 1]])); assert.deepEqual(r.missing, ['Average First Assignment to First Response']); assert.equal(r.rows.length, 0);
     assert.ok(parseDailyReport('nothing useful here').missing.length > 0);
   });
   await t('warnings for bad cells and duplicate users (last row wins)', () => {
@@ -50,6 +50,20 @@ const xlsx = (aoa: unknown[][]) => { const wb = XLSX.utils.book_new(); XLSX.util
   await t('compare: submitter missing from the report is listed; no previous day is fine', () => {
     const c = compareDaily([rr('sara', 's1', 10, 5)], [{ user_id: 's2', chats_handled: 30, sales_added: 1, notes: 'x' }], people);
     assert.equal(c.agents.find((a) => a.name === 'Hassan Ali')!.flag, 'not_in_report'); assert.equal(c.team.prevAssigned, null); assert.equal(c.team.assignedDelta.dir, 'none');
+  });
+  await t('all respond.io columns: optional ones are read when present, with or without "Time"', () => {
+    const r = parseDailyReport(xlsx([['User', 'Team', 'Conversations Assigned', 'Conversations Closed', 'Unique Contacts Closed', 'Messages Sent', 'Comments', 'Average First Response Time', 'Average First Assignment to First Response', 'Average Response', 'Average Resolution Time', 'Average First Assignment to Close', 'Average Last Assignment to Close', 'Max Resolution', 'Max First Assignment to Close', 'Max Last Assignment to Close Time'],
+      ['Karim', 'Sales', 40, 31, 29, 510, 'ok', '00:01:10', '00:00:45', '2m 5s', '1h 2m', '00:30:00', '00:20:00', '5h', '6h', '7h']]));
+    assert.deepEqual(r.missing, []); assert.equal(r.optionalFound.length, 13); const k = r.rows[0] as any;
+    assert.deepEqual([k.team, k.conversations_closed, k.unique_contacts_closed, k.messages_sent, k.comment], ['Sales', 31, 29, 510, 'ok']);
+    assert.deepEqual([k.avg_first_response_s, k.avg_first_assign_first_response_s, k.avg_response_s, k.avg_resolution_s, k.max_last_assign_close_s], [70, 45, 125, 3720, 25200]);
+    const only = parseDailyReport('User\tConversations Assigned\tAverage First Assignment to First Response Time\nOmar\t12\t00:00:30');
+    assert.deepEqual(only.missing, []); assert.equal(only.rows[0].conversations_assigned, 12); assert.equal(only.optionalFound.length, 0);
+  });
+  await t('google sheet links become CSV export links; other sites are refused', () => {
+    assert.equal(googleSheetCsvUrl('https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit#gid=778'), 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/export?format=csv&gid=778');
+    assert.equal(googleSheetCsvUrl('https://evil.example.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz012345/edit'), null);
+    assert.equal(googleSheetCsvUrl('not a link'), null);
   });
   console.log(`\n${n} passed`);
 })();

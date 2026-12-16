@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { DownloadDocs, type DocFile } from '../DownloadDocs';
 import { notFound, redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { ACTION_LABEL, STATUS, canNotify, canReview, fmt, isVisaTeam, salesCanEdit, visaCanEdit } from '@/lib/cases';
@@ -31,6 +32,7 @@ export default async function CaseDetail({ params, searchParams }: { params: Pro
   const who = new Map<string, string>((people ?? []).map((x: any) => [x.id, x.full_name]));
   const signed = files?.length ? (await sb.storage.from('case-files').createSignedUrls(files.map((f: any) => f.file_path), 3600)).data ?? [] : [];
   const urls = new Map<string, string>(signed.map((x: any) => [x.path, x.signedUrl]));
+  const dl = (u: string, name: string) => `${u}${u.includes('?') ? '&' : '?'}download=${encodeURIComponent(name)}`;
   const sE = salesCanEdit(c, p), vE = visaCanEdit(c, p), st = STATUS[c.status];
   const IT = (items ?? []) as any[];
   const missing = IT.filter((i) => i.mandatory && !i.sales_done).length, unverified = IT.filter((i) => i.mandatory && !i.visa_done).length;
@@ -41,6 +43,13 @@ export default async function CaseDetail({ params, searchParams }: { params: Pro
       // eslint-disable-next-line @next/next/no-img-element
       ? <a key={f.id} href={u} target="_blank" rel="noopener noreferrer" title={f.file_name}><img src={u} alt={f.file_name} loading="lazy" className="max-h-28 rounded border border-line bg-white" /></a>
       : <a key={f.id} href={u} target="_blank" rel="noopener noreferrer" className="rounded border border-line px-2 py-1 text-xs underline">{f.file_name}</a>; });
+  // Files for the Visa team to download: numbered in checklist order, named after the checklist item.
+  const order = new Map(IT.map((i, k) => [i.id, k]));
+  const docFiles: DocFile[] = (files ?? []).filter((f: any) => urls.get(f.file_path)).sort((a: any, b: any) => (order.get(a.item_id) ?? 999) - (order.get(b.item_id) ?? 999))
+    .map((f: any) => { const it = IT.find((i) => i.id === f.item_id); const k = (order.get(f.item_id) ?? 98) + 1; return { url: urls.get(f.file_path)!, name: `${String(k).padStart(2, '0')} ${it ? it.label.slice(0, 50) : 'Other'} - ${f.file_name}` }; });
+  const details = [`Case VC-${c.case_no}`, `Client: ${c.client_name}`, `Destination: ${c.country}, ${c.visa_type}`, `Phone: ${c.client_phone ?? ''}`, `Address: ${c.client_address ?? ''}`, `Passport number: ${c.passport_no ?? ''}`, `Travel dates: ${c.travel_from ?? ''} to ${c.travel_to ?? ''}`, '', ...IT.filter((i) => i.kind === 'info').map((i) => `${i.label}: ${i.info_value ?? ''}`)].join('\r\n');
+  const downloader = <DownloadDocs files={docFiles} folder={`VC-${c.case_no} ${c.client_name}`} details={details} />;
+  const fileLink = (f: any) => { const u = urls.get(f.file_path); return u ? <a key={`d${f.id}`} href={dl(u, f.file_name)} className="text-xs text-brand-deep underline">Download {f.file_name}</a> : null; };
   const form = 'space-y-2';
   return (
     <div className="max-w-4xl space-y-4">
@@ -93,13 +102,15 @@ export default async function CaseDetail({ params, searchParams }: { params: Pro
       {c.status !== 'collecting' && (
         <section className="rounded-lg border border-line bg-surface p-4">
           <div className="mb-2 flex justify-between"><h2 className="font-semibold">{t(lang, 'case.portal_checklist')}</h2><span className="text-sm text-muted">{mand.filter((i) => i.visa_done).length} of {mand.length} required</span></div>
+          <div className="mb-3 rounded-md border border-line bg-bg p-3"><p className="mb-2 text-sm text-muted">Everything Sales uploaded for this case, ready to submit on the visa website. The .zip also has a text file with the client details.</p>{downloader}</div>
           {IT.map((i) => (
             <div key={i.id} className="space-y-2 border-t border-line py-3 first:border-0">
               <div className="flex gap-3"><Tick caseId={id} itemId={i.id} side="visa" checked={i.visa_done} disabled={!vE} label={`Verify: ${i.label}`} />
                 <div className="flex-1"><b className="text-sm">{i.label}</b>
                   <p className="text-xs text-muted">{KIND_LABEL[i.kind as 'document']}, {i.mandatory ? 'required' : 'optional'}. {i.sales_done ? 'Collected by Sales' : <span className="text-bad">Not collected</span>}{i.visa_done && `. Verified by ${who.get(i.visa_by) ?? ''}, ${fmt(i.visa_at)}`}</p></div></div>
               {i.kind === 'info' ? <p className="ps-7 text-sm">{i.info_value || <span className="text-muted">No detail entered</span>}</p>
-                : <div className="flex flex-wrap gap-2 ps-7">{thumbs(i.id)}{!(files ?? []).some((f: any) => f.item_id === i.id) && <span className="text-xs text-muted">No file attached</span>}</div>}
+                : <div className="space-y-1 ps-7"><div className="flex flex-wrap gap-2">{thumbs(i.id)}{!(files ?? []).some((f: any) => f.item_id === i.id) && <span className="text-xs text-muted">No file attached</span>}</div>
+                    <div className="flex flex-wrap gap-3">{(files ?? []).filter((f: any) => f.item_id === i.id).map(fileLink)}</div></div>}
             </div>))}
           {c.status === 'submitted' && (isVisaTeam(p) || p.role === 'admin') && <form action={claimCase} className="mt-3"><input type="hidden" name="id" value={id} /><button className="btn">{t(lang, 'case.start_processing')}</button></form>}
           {vE && <form action={finishCase} className="mt-4 space-y-3 rounded-md border border-line p-3"><input type="hidden" name="id" value={id} />

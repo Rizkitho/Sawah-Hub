@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/server';
 import { hasSupabase } from '@/lib/supabase/env';
 import { DemoNotice } from '@/components/DemoNotice';
 import { Flash } from '@/components/Flash';
-import { blocksSubmit, dayTotals, missingFields, SERVICES, SERVICE_LABEL, SOURCE_LABEL, STATUSES, STATUS_LABEL, type Lead } from '@/lib/daily-sheet';
+import { blocksSubmit, dayTotals, kwd, missingFields, SERVICES, SERVICE_LABEL, SOURCE_LABEL, STATUSES, STATUS_LABEL, type Lead } from '@/lib/daily-sheet';
 import { reopenSheet, saveLead, submitSheet } from './actions';
 
 type SP = { date?: string; agent?: string; ok?: string; error?: string };
@@ -38,7 +38,8 @@ export default async function DailySheet({ searchParams }: { searchParams: Promi
   return (
     <div className="max-w-6xl space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div><h1 className="text-2xl font-semibold">Daily sheet</h1><p className="text-sm text-muted">{fmtDate(date)}</p></div>
+        <div><h1 className="text-2xl font-semibold">Daily sheet</h1><p className="text-sm text-muted">{fmtDate(date)}</p>
+          {p.role === 'admin' && <Link href={`/daily-submissions/report?date=${date}`} className="mt-1 inline-block text-sm text-brand-deep underline">Compare with your respond.io report (admin only) →</Link>}</div>
         <form className="flex flex-wrap items-end gap-2">
           <label className="text-sm">Date<select name="date" defaultValue={date} className="field mt-1">{dates.map((d) => <option key={d} value={d}>{d === today ? `Today (${d})` : d}</option>)}</select></label>
           {!isSalesAgent && <label className="text-sm">Agent<select name="agent" defaultValue={agent ?? ''} className="field mt-1"><option value="">All agents</option>{(agents ?? []).map((a: any) => <option key={a.id} value={a.id}>{a.full_name}</option>)}</select></label>}
@@ -77,7 +78,7 @@ function Overview({ leads, agents, sub, link }: { leads: Lead[]; agents: { id: s
           <div key={a.id} className="overflow-hidden rounded-lg border border-line bg-surface">
             <div className="flex flex-wrap items-center justify-between gap-2 bg-[#14284b] px-3 py-2 text-white">
               <Link href={link({ agent: a.id })} className="font-semibold underline-offset-2 hover:underline">{a.full_name}</Link>
-              <span className="text-xs">{t.total} leads · {t.sold} sold · {t.conversion}% · {t.noReply} no reply · {sub.get(a.id) ? <b className="text-green-300">Submitted</b> : <b className="text-amber-300">Not submitted{open ? ` (${open} incomplete)` : ''}</b>}</span>
+              <span className="text-xs">{t.total} leads · {t.sold} sold · {kwd(t.value)} · {t.conversion}% · {t.noReply} no reply · {sub.get(a.id) ? <b className="text-green-300">Submitted</b> : <b className="text-amber-300">Not submitted{open ? ` (${open} incomplete)` : ''}</b>}</span>
             </div>
             <div className="overflow-x-auto"><table className="w-full text-sm">
               <thead><tr className="text-xs text-muted">{['Mobile', 'Country', 'Source', 'Request', 'Guests', 'Status', 'Sold', 'Comments'].map((h) => <th key={h} className="p-2 text-start font-medium">{h}</th>)}</tr></thead>
@@ -85,7 +86,7 @@ function Overview({ leads, agents, sub, link }: { leads: Lead[]; agents: { id: s
                 <tr key={l.id} className={`border-t border-line ${blocksSubmit(l) ? 'bg-amber-500/10' : ''}`}>
                   <td className="p-2 tabular-nums">{l.mobile ?? '—'}</td><td className="p-2">{l.country ?? '—'}</td><td className="p-2">{l.source ? SOURCE_LABEL[l.source] : '—'}</td>
                   <td className="p-2">{l.request_details ?? '—'}</td><td className="p-2">{l.guests ?? '—'}</td><td className="p-2">{l.status ? STATUS_LABEL[l.status] : <span className="text-amber-600">empty</span>}</td>
-                  <td className="p-2">{l.status === 'sold' ? `${l.sold_services.map((s) => SERVICE_LABEL[s]).join(', ')} ×${l.sold_qty ?? '?'}` : ''}</td>
+                  <td className="p-2">{l.status === 'sold' ? `${l.sold_services.map((s) => SERVICE_LABEL[s]).join(', ')} ×${l.sold_qty ?? '?'}${l.sale_amount_kwd != null ? ` · ${kwd(Number(l.sale_amount_kwd))}` : ''}` : ''}</td>
                   <td className="p-2 text-muted">{[l.comments, l.missing_reason && `Reason: ${l.missing_reason}`].filter(Boolean).join(' · ')}</td></tr>))}
                 {noReply.length > 0 && <tr className="border-t border-line bg-sky-500/10"><td className="p-2 font-medium">No reply</td><td colSpan={7} className="p-2 tabular-nums">{noReply.map((l) => l.mobile ?? '?').join('  ·  ')}</td></tr>}
                 {!mine.length && <tr><td colSpan={8} className="p-3 text-muted">No leads imported for this agent on this day.</td></tr>}
@@ -104,7 +105,7 @@ function AgentSheet({ leads, agentId, agentName, date, submittedAt, own, canMana
   return (
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3">
-        <div><div className="font-semibold">{agentName}</div><div className="text-xs text-muted">{t.total} leads · {t.sold} sold · {t.conversion}% conversion · {t.noReply} no reply</div></div>
+        <div><div className="font-semibold">{agentName}</div><div className="text-xs text-muted">{t.total} leads · {t.sold} sold · {kwd(t.value)} · {t.conversion}% conversion · {t.noReply} no reply</div></div>
         {submittedAt ? <div className="flex items-center gap-3"><span className="rounded bg-green-600/15 px-2 py-1 text-sm text-green-700">Submitted {new Date(submittedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Africa/Cairo' })}</span>
           {canManage && <form action={reopenSheet}><input type="hidden" name="date" value={date} /><input type="hidden" name="agent" value={agentId} /><button className="btn-quiet">Reopen</button></form>}</div>
           : own && <form action={submitSheet} className="flex items-center gap-3"><input type="hidden" name="date" value={date} />
@@ -135,10 +136,11 @@ function LeadCard({ l, n, date, agentId, editable, passAgent }: { l: Lead; n: nu
           <span className="text-muted">{l.request_details ?? 'No request details'}</span>
           {blocked && <span className="ms-auto rounded bg-amber-500/15 px-2 text-xs text-amber-700">Missing: {miss.join(', ')}</span>}
         </div>
-        <div className="grid gap-3 sm:grid-cols-[repeat(4,minmax(0,1fr))]">
+        <div className="grid gap-3 sm:grid-cols-[repeat(5,minmax(0,1fr))]">
           <label className="text-sm">Status<select name="status" defaultValue={l.status ?? ''} className="field mt-1"><option value="">Choose…</option>{STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}</select></label>
           <label className="text-sm">Guests<input type="number" name="guests" min={0} max={99} defaultValue={l.guests ?? ''} className="field mt-1" /></label>
           <label className="text-sm">Sold quantity<input type="number" name="sold_qty" min={0} max={99} defaultValue={l.sold_qty ?? ''} className="field mt-1" /></label>
+          <label className="text-sm">Sale amount (KWD)<input type="number" name="sale_amount_kwd" min={0} step="0.001" inputMode="decimal" placeholder="e.g. 125.500" defaultValue={l.sale_amount_kwd ?? ''} className="field mt-1" /></label>
           <label className="text-sm">Follow-up date<input type="date" name="follow_up_on" defaultValue={l.follow_up_on ?? ''} className="field mt-1" /></label>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">

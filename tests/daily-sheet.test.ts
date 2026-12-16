@@ -8,7 +8,7 @@ const lead = (o: Partial<Lead> = {}): Lead => ({ id: 'l', agent_id: 'a', work_da
 (async () => {
   await t('missing fields match the database rule', () => {
     assert.deepEqual(missingFields(lead()), ['status', 'guests', 'services needed']);
-    assert.deepEqual(missingFields(lead({ status: 'sold', guests: 2, services_needed: ['visa'] })), ['sold service', 'sold quantity']);
+    assert.deepEqual(missingFields(lead({ status: 'sold', guests: 2, services_needed: ['visa'] })), ['sold service', 'sold quantity', 'sale amount (KWD)']);
     assert.deepEqual(missingFields(lead({ status: 'follow_up', guests: 0, services_needed: ['hotel'] })), ['follow-up date']);
     assert.deepEqual(missingFields(lead({ status: 'no_reply', guests: 1, services_needed: ['flight'] })), []);
   });
@@ -16,8 +16,8 @@ const lead = (o: Partial<Lead> = {}): Lead => ({ id: 'l', agent_id: 'a', work_da
     assert.ok(blocksSubmit(lead())); assert.ok(!blocksSubmit(lead({ missing_reason: 'Client did not answer yet' }))); assert.ok(blocksSubmit(lead({ missing_reason: '   ' })));
   });
   await t('day totals: leads, sold, no reply, conversion', () => {
-    assert.deepEqual(dayTotals([lead({ status: 'sold' }), lead({ status: 'no_reply' }), lead()]), { total: 3, sold: 1, noReply: 1, conversion: 33.3 });
-    assert.deepEqual(dayTotals([]), { total: 0, sold: 0, noReply: 0, conversion: 0 });
+    assert.deepEqual(dayTotals([lead({ status: 'sold' }), lead({ status: 'no_reply' }), lead()]), { total: 3, sold: 1, noReply: 1, value: 0, conversion: 33.3 });
+    assert.deepEqual(dayTotals([]), { total: 0, sold: 0, noReply: 0, value: 0, conversion: 0 });
   });
   await t('form parsing keeps only known values and checks numbers', () => {
     const fd = new FormData(); fd.set('status', 'sold'); fd.set('guests', '3'); fd.set('sold_qty', '1'); ['visa', 'spaceship'].forEach((s) => fd.append('services_needed', s)); fd.append('sold_services', 'package');

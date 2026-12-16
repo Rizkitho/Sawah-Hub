@@ -19,9 +19,11 @@ const leads = [L('a', '2026-12-14', 'sold'), L('a', '2026-12-15', 'sold', 'whats
     const c = byChannel(leads); assert.equal(c[0].key, 'respond_io'); assert.equal(c[0].leads, 3); assert.equal(c.find((x) => x.key === 'whatsapp')!.sold, 1); assert.ok(!c.some((x) => x.key === 'call_linkus'));
   });
   await t('targets: month-to-date sold, pace and missing targets', () => {
-    const g = targetProgress(leads, [{ agent_id: 'a', target_sales: 31 }], [{ id: 'a', full_name: 'A' }, { id: 'b', full_name: 'B' }], '2026-12-15');
-    assert.deepEqual([g[0].sold, g[0].expected, g[0].onPace, g[0].pct], [2, 15, false, 6]);
-    assert.deepEqual([g[1].sold, g[1].target, g[1].onPace], [2, null, null]);
+    const priced = leads.map((l, i) => ({ ...l, sale_amount_kwd: l.status === 'sold' ? [100, 250.5, null, 400, 60][i] : null }));
+    const g = targetProgress(priced, [{ agent_id: 'b', target_kwd: 3100 }], [{ id: 'a', full_name: 'A' }, { id: 'b', full_name: 'B' }], '2026-12-15');
+    assert.deepEqual([g[0].value, g[0].target, g[0].custom, g[0].expected, g[0].onPace], [350.5, 1500, false, 725.806, false]);
+    assert.deepEqual([g[0].perDay, g[0].projected, g[0].pct], [71.844, 724.367, 23]);
+    assert.deepEqual([g[1].value, g[1].target, g[1].expected, g[1].sold], [460, 3100, 1500, 2]);
   });
   console.log(`\n${n} dashboard tests passed`);
 })();

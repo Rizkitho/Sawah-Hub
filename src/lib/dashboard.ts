@@ -27,14 +27,23 @@ export function byChannel(leads: L[]) {
     .filter((r) => r.leads > 0).sort((a, b) => b.leads - a.leads);
 }
 
-/** Month-to-date sold vs target per agent, with the pace needed for the rest of the month. */
-export function targetProgress(leads: L[], targets: { agent_id: string; target_sales: number }[], agents: { id: string; full_name: string }[], today: string) {
+/** Month-to-date sales value (KWD) vs the monthly KWD target per agent, with the pace needed for the rest of the month.
+ *  Every agent has the default target (1,500 KWD) unless a different amount is set for that month. */
+export const DEFAULT_TARGET_KWD = 1500;
+type V = L & { sale_amount_kwd?: number | string | null };
+const r3 = (n: number) => Math.round(n * 1000) / 1000;
+export function targetProgress(leads: V[], targets: { agent_id: string; target_kwd: number | string | null }[], agents: { id: string; full_name: string }[], today: string, defaultKwd = DEFAULT_TARGET_KWD) {
   const month = today.slice(0, 7);
   const dim = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5, 7), 0)).getUTCDate(); const day = +today.slice(8, 10);
   return agents.map((a) => {
-    const target = targets.find((t) => t.agent_id === a.id)?.target_sales ?? null;
-    const sold = leads.filter((l) => l.agent_id === a.id && l.status === 'sold' && l.work_date.startsWith(month)).length;
-    const expected = target === null ? null : Math.round((target * day) / dim);
-    return { id: a.id, name: a.full_name, sold, target, expected, pct: target ? Math.min(100, Math.round((100 * sold) / target)) : null, onPace: expected === null ? null : sold >= expected };
+    const set = targets.find((t) => t.agent_id === a.id)?.target_kwd; const target = set == null || set === '' ? defaultKwd : Number(set);
+    const mine = leads.filter((l) => l.agent_id === a.id && l.status === 'sold' && l.work_date.startsWith(month));
+    const value = r3(mine.reduce((n, l) => n + (Number(l.sale_amount_kwd) || 0), 0));
+    const expected = r3((target * day) / dim); const left = dim - day;
+    const perDay = left > 0 ? r3(Math.max(0, target - value) / left) : null;
+    // Where the month ends if the agent keeps selling at today's daily average.
+    const projected = r3((value / day) * dim);
+    return { id: a.id, name: a.full_name, value, sold: mine.length, target, custom: set != null, expected, pct: target ? Math.min(100, Math.round((100 * value) / target)) : 100,
+      onPace: value >= expected, perDay, projected, unpriced: mine.filter((l) => l.sale_amount_kwd == null).length };
   });
 }
