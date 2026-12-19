@@ -20,9 +20,9 @@ export const TOOLS = [
   { name: 'get_agent_activity', description: 'Everything about ONE employee between two Cairo dates in a single lookup: shifts with clock-in/out and lateness, breaks, sales daily-sheet totals (leads by status, source, sold, sales value in KWD), daily submissions, respond.io daily report figures, visa cases they created or processed. Use this first for any question about a named person\'s stats, work or day.', input_schema: { type: 'object', properties: { name: { type: 'string', description: 'part of the person\'s name, e.g. Karim' }, from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } }, required: ['name'] } },
   { name: 'get_daily_sheets', description: 'Sales daily sheets between two dates: per agent per day, leads, sold, no reply, follow-ups, incomplete leads, and whether the sheet was submitted.', input_schema: { type: 'object', properties: { from: { type: 'string', description: 'YYYY-MM-DD' }, to: { type: 'string', description: 'YYYY-MM-DD' } } } },
   { name: 'get_sla_notes', description: 'Mentor SLA audit entries: snoozed chats, improperly answered chats and mentor notes.', input_schema: { type: 'object', properties: { from: { type: 'string' }, to: { type: 'string' } } } },
-  { name: 'get_visa_cases', description: 'Client visa cases for Kuwaiti nationals with status and checklist progress.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['collecting', 'submitted', 'processing', 'pending_review', 'returned', 'approved'] }, query: { type: 'string' } } } },
+  { name: 'get_visa_cases', description: 'Client visa cases (Kuwaiti or Saudi nationals) with status and checklist progress.', input_schema: { type: 'object', properties: { status: { type: 'string', enum: ['collecting', 'submitted', 'processing', 'pending_review', 'returned', 'approved'] }, query: { type: 'string' } } } },
   { name: 'get_case_log', description: 'The full activity log of one visa case by its case number (the digits after VC-).', input_schema: { type: 'object', properties: { case_no: { type: 'number' } }, required: ['case_no'] } },
-  { name: 'search_services_and_visa_templates', description: 'Search the services directory and the Kuwaiti visa templates.', input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
+  { name: 'search_services_and_visa_templates', description: 'Search the services directory and the visa templates (each is for Kuwaiti or Saudi nationals).', input_schema: { type: 'object', properties: { query: { type: 'string' } }, required: ['query'] } },
   { name: 'search_group_messages', description: 'Search recent messages in one of the group channels: company, sales or sales_visa. Private direct messages are not available.', input_schema: { type: 'object', properties: { channel: { type: 'string', enum: [...GROUP_CHANNELS] }, query: { type: 'string' }, days: { type: 'number' } }, required: ['channel'] } },
 ];
 
@@ -152,8 +152,8 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
     case 'search_services_and_visa_templates': {
       const s = clean(input.query); if (!s) throw new Error('query is required');
       const { data: sv } = await sb.from('services').select('title,description,pricing_notes,procedure').or(`title.ilike.%${s}%,description.ilike.%${s}%,pricing_notes.ilike.%${s}%,procedure.ilike.%${s}%`).limit(8);
-      const { data: vt } = await sb.from('visa_requirements').select('country,visa_type,processing_time,photo_specs,processing_notes,checklist').or(`country.ilike.%${s}%,visa_type.ilike.%${s}%,processing_notes.ilike.%${s}%`).limit(8);
-      return cap({ services: sv, visa_templates_for_kuwaiti_nationals: vt });
+      const { data: vt } = await sb.from('visa_requirements').select('nationality,country,visa_type,processing_time,photo_specs,processing_notes,checklist').or(`country.ilike.%${s}%,visa_type.ilike.%${s}%,processing_notes.ilike.%${s}%`).limit(8);
+      return cap({ services: sv, visa_templates: vt });
     }
     case 'search_group_messages': {
       if (!(GROUP_CHANNELS as readonly string[]).includes(input.channel)) throw new Error('Only the company, sales and sales_visa channels can be searched. Direct messages are private.');
@@ -165,7 +165,7 @@ export async function runTool(name: string, input: any, sb: any): Promise<string
     default: throw new Error(`Unknown tool: ${name}`);
   }
 }
-export const assistantSystem = (today: string) => `You are the private operations assistant for the admin of Sawah, a visa and travel services company whose clients are all Kuwaiti nationals. Today is ${today} (Cairo time, UTC+2/+3).
+export const assistantSystem = (today: string) => `You are the private operations assistant for the admin of Sawah, a visa and travel services company whose clients are Kuwaiti and Saudi nationals. Today is ${today} (Cairo time, UTC+2/+3).
 You can only read data through the provided tools. You cannot change anything. Private direct messages between employees are off limits and not available to you; if asked about them, say so plainly.
 Always use the tools to get facts before answering, using as few lookups as possible (one wide date range beats several narrow ones; for a named person use get_agent_activity); never guess numbers or names. "Yesterday" is ${addDays(today, -1)}. If data is missing or a tool returns nothing, say so. For respond.io time metrics lower is better. Be concise and practical: lead with the answer, then the key numbers or names. Plain text, short lists are fine.`;
 

@@ -30,7 +30,7 @@ export default async function TemplateDetail({ params, searchParams }: { params:
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h1 className="text-2xl font-semibold">{t.country}: {t.visa_type}</h1>
-          <p className="mt-1 text-muted">Applicant nationality: <b className="text-fg">Kuwaiti</b>{t.processing_time && <> · Processing time: {t.processing_time}</>}</p>
+          <p className="mt-1 text-muted">Applicant nationality: <b className="text-fg">{t.nationality ?? 'Kuwaiti'}</b>{t.processing_time && <> · Processing time: {t.processing_time}</>}</p>
         </div>
         <div className="flex gap-2">
           {canStartCase(p) && t.is_active && canBook(t.availability) && <Link href={`/visa-cases/new?template=${t.id}`} className="btn">Start Client Visa Case</Link>}
@@ -44,7 +44,7 @@ export default async function TemplateDetail({ params, searchParams }: { params:
       </div>
       {(t.submission_centre || t.appointment_fee || t.embassy_fee) && <dl className="grid gap-3 rounded-lg border border-line bg-surface p-4 text-sm sm:grid-cols-3">
         {[['Submission centre', t.submission_centre], ['Appointment / service fee', t.appointment_fee], ['Embassy / visa fee', t.embassy_fee]].filter(([, v]) => v).map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{v}</dd></div>)}</dl>}
-      {!canBook(t.availability) && <p className="rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{t.availability === 'visa_free' ? 'Kuwaiti nationals do not need a visa here, so there is no case to start.' : t.availability === 'suspended' ? 'Visa processing for this country is suspended. Cases cannot be started.' : 'Applications go through the embassy directly. The team does not book these appointments, so no case is started.'}</p>}
+      {!canBook(t.availability) && <p className="rounded-md border border-warn/40 bg-warn/10 p-3 text-sm">{t.availability === 'visa_free' ? `${t.nationality ?? 'Kuwaiti'} nationals do not need a visa here, so there is no case to start.` : t.availability === 'on_arrival' ? `${t.nationality ?? 'Kuwaiti'} nationals get the visa on arrival, so there is no case to start.` : t.availability === 'suspended' ? 'Visa processing for this country is suspended. Cases cannot be started.' : 'Applications go through the embassy directly. The team does not book these appointments, so no case is started.'}</p>}
       <TranslateButton type="visa_template" id={t.id} lang={lang} />
       <section className="space-y-4 rounded-lg border border-line bg-surface p-4">
         {GROUPS.map(([k, title]) => { const L = items.filter((i) => i.kind === k); return L.length ? (

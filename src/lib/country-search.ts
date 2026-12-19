@@ -1,3 +1,4 @@
+import SHEET_AR from './country-names-ar.json';
 // Extra names people type for a country (short forms, old names and Arabic), used by the visa template search.
 const ALIASES: Record<string, string[]> = {
   'United Kingdom': ['uk', 'u.k.', 'britain', 'great britain', 'england', 'scotland', 'london', 'المملكة المتحدة', 'بريطانيا', 'انجلترا', 'إنجلترا', 'لندن'],
@@ -26,7 +27,7 @@ export function norm(s: string): string {
 }
 /** Text to search for one template: its own fields plus every other name of its country. */
 export function searchText(country: string, fields: (string | null | undefined)[]): string {
-  return norm([country, ...(ALIASES[country] ?? []), ...fields.filter(Boolean)].join(' '));
+  return norm([country, ...(ALIASES[country] ?? []), ...((SHEET_AR as Record<string, string[]>)[country] ?? []), ...fields.filter(Boolean)].join(' '));
 }
 /** True when every word typed appears in the text (so "schengen france" finds France's Schengen visa). */
 export function matches(text: string, query: string): boolean {

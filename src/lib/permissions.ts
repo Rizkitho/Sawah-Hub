@@ -11,9 +11,9 @@ const NOHR: Role[] = ['admin', 'visa_manager', 'team_leader', 'agent', 'manageme
 // depts: when set, agents and team leaders see the item only in these departments.
 export const NAV: { href: string; label: string; roles: Role[]; phase: number; depts?: Dept[] }[] = [
   { href: '/dashboard', label: 'Dashboard', roles: ALL, phase: 1 },
-  { href: '/visa-templates', label: 'Visa templates (Kuwaiti)', roles: ALL, phase: 2 },
+  { href: '/visa-templates', label: 'Visa templates', roles: ALL, phase: 2 },
   { href: '/visa-cases', label: 'Client visa cases', roles: NOHR, phase: 2 },
-  { href: '/visa-daily', label: 'Visa daily sheet', roles: ['admin', 'visa_manager', 'team_leader', 'agent', 'management', 'operations'], phase: 2, depts: ['visa'] },
+  { href: '/visa-daily', label: 'Visa Daily sheet', roles: ['admin', 'visa_manager', 'team_leader', 'agent', 'management', 'operations'], phase: 2, depts: ['visa'] },
   { href: '/visa-log', label: 'Visa operations log', roles: ['admin', 'visa_manager', 'team_leader', 'management', 'operations'], phase: 2 },
   { href: '/chat', label: 'Chat', roles: ALL, phase: 3 },
   { href: '/direct-messages', label: 'Direct messages', roles: ALL, phase: 3 },

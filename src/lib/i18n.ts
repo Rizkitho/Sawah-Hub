@@ -11,7 +11,7 @@ const en = {
   'clock.in': 'Clock in', 'clock.out': 'Clock out', 'clock.in_since': 'Clocked in {time}', 'clock.late_badge': 'Late ({n} min)',
   'clock.no_shift': 'No shift now', 'clock.starts': 'Shift starts {time}', 'clock.running_late': 'Running late: {n} min',
   // nav
-  'nav./dashboard': 'Dashboard', 'nav./visa-templates': 'Visa templates (Kuwaiti)', 'nav./visa-cases': 'Client visa cases',
+  'nav./dashboard': 'Dashboard', 'nav./visa-templates': 'Visa templates', 'nav./visa-daily': 'Visa Daily sheet', 'nav./visa-cases': 'Client visa cases',
   'nav./visa-log': 'Visa operations log', 'nav./chat': 'Chat', 'nav./direct-messages': 'Direct messages', 'nav./roster': 'Roster', 'nav./attendance': 'Attendance',
   'nav./breaks-swaps': 'Breaks & swaps', 'nav./daily-sheet': 'Daily sheet', 'nav./daily-submissions': 'Daily submissions', 'nav./inquiries': 'Inquiries', 'nav./performance': 'Performance',
   'nav./admin/users': 'Users & roles', 'nav./admin/branding': 'Branding', 'nav./admin/reports': 'Reports center', 'nav./ai-assistant': 'AI assistant',
@@ -56,7 +56,7 @@ const ar: Partial<Record<Key, string>> = {
   'shell.demo': 'وضع تجريبي: مفاتيح Supabase غير مُعدّة. البيانات للعرض فقط ولا يُحفظ أي شيء.',
   'clock.in': 'تسجيل الحضور', 'clock.out': 'تسجيل الانصراف', 'clock.in_since': 'حاضر منذ {time}', 'clock.late_badge': 'متأخر ({n} دقيقة)',
   'clock.no_shift': 'لا توجد وردية الآن', 'clock.starts': 'تبدأ الوردية {time}', 'clock.running_late': 'متأخر: {n} دقيقة',
-  'nav./dashboard': 'لوحة التحكم', 'nav./visa-templates': 'متطلبات التأشيرات (للكويتيين)', 'nav./visa-cases': 'ملفات تأشيرات العملاء',
+  'nav./dashboard': 'لوحة التحكم', 'nav./visa-templates': 'متطلبات التأشيرات', 'nav./visa-daily': 'جدول التأشيرات اليومي', 'nav./visa-cases': 'ملفات تأشيرات العملاء',
   'nav./visa-log': 'سجل عمليات التأشيرات', 'nav./chat': 'المحادثات', 'nav./direct-messages': 'الرسائل الخاصة', 'nav./roster': 'جدول الورديات', 'nav./attendance': 'الحضور والانضباط',
   'nav./breaks-swaps': 'الاستراحات والتبديلات', 'nav./daily-sheet': 'الكشف اليومي', 'nav./daily-submissions': 'التقارير اليومية', 'nav./inquiries': 'الاستفسارات', 'nav./performance': 'الأداء',
   'nav./admin/users': 'المستخدمون والصلاحيات', 'nav./admin/branding': 'الهوية البصرية', 'nav./admin/reports': 'مركز التقارير', 'nav./ai-assistant': 'المساعد الذكي',

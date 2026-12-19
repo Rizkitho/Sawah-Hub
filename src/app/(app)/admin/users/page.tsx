@@ -2,6 +2,7 @@ import { hasSupabase } from '@/lib/supabase/env';
 import { DemoNotice } from '@/components/DemoNotice';
 import { requireAdmin } from '@/lib/auth';
 import { createClient } from '@/lib/supabase/server';
+import { createAdminClient } from '@/lib/supabase/admin';
 import { createUser, resetPassword, updateUser } from './actions';
 import { DEPTS, ROLES, type Profile } from '@/lib/types';
 import { ROLE_LABEL } from '@/lib/permissions';
@@ -14,6 +15,9 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
   const supabase = await createClient();
   const { data } = await supabase.from('profiles').select('*').order('full_name');
   const users = (data ?? []) as Profile[];
+  // Sign-in emails live in Supabase Auth, not in profiles: show them so the right account is tested after a change.
+  const emails = new Map<string, string>();
+  try { const { data: au } = await createAdminClient().auth.admin.listUsers({ perPage: 1000 }); for (const u of au?.users ?? []) if (u.email) emails.set(u.id, u.email); } catch { /* emails are a convenience */ }
   const sel = 'field !w-auto';
   return (
     <div className="space-y-6">
@@ -34,22 +38,24 @@ export default async function UsersPage({ searchParams }: { searchParams: Promis
 
       <div className="space-y-2">
         {users.map((u) => (
-          <div key={u.id} className="rounded-lg border border-line bg-surface p-3">
-            <form action={updateUser} className="flex flex-wrap items-center gap-2">
-              <input type="hidden" name="id" value={u.id} />
-              <span className="min-w-40 flex-1 font-medium">{u.full_name || 'Unnamed'}</span>
+          <form key={u.id} action={updateUser} className="space-y-2 rounded-lg border border-line bg-surface p-3">
+            <input type="hidden" name="id" value={u.id} />
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="min-w-40 flex-1"><span className="block font-medium">{u.full_name || 'Unnamed'}</span>{emails.get(u.id) && <span className="block text-xs text-muted" dir="ltr">Signs in with: {emails.get(u.id)}</span>}</span>
               <select name="role" defaultValue={u.role} className={sel} aria-label="Role">{ROLES.map((r) => <option key={r} value={r}>{ROLE_LABEL[r]}</option>)}</select>
               <select name="department" defaultValue={u.department} className={sel} aria-label="Department">{DEPTS.map((d) => <option key={d} value={d}>{d}</option>)}</select>
               <input name="respond_agent_name" defaultValue={u.respond_agent_name ?? ''} placeholder="respond.io name" className={`${sel} w-44`} />
               <label className="flex items-center gap-1 text-sm"><input type="checkbox" name="is_active" defaultChecked={u.is_active} /> Active</label>
-              <button className="btn-quiet">Save</button>
-            </form>
-            <form action={resetPassword} className="mt-2 flex flex-wrap items-center gap-2">
-              <input type="hidden" name="id" value={u.id} />
-              <PasswordFields compact />
-              <button className="btn-quiet">Reset password</button>
-            </form>
-          </div>
+            </div>
+            <div className="flex flex-wrap items-center gap-2 border-t border-line pt-2">
+              <span className="text-sm text-muted">Change password:</span>
+              <PasswordFields key={`${sp.ok ?? ""}${sp.error ?? ""}`} compact optional />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <button className="btn-quiet">Save changes</button>
+              <button formAction={resetPassword} className="btn-quiet">Save new password only</button>
+            </div>
+          </form>
         ))}
         {!users.length && <p className="text-muted">No users yet.</p>}
       </div>

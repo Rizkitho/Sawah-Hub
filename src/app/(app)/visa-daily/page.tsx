@@ -64,7 +64,7 @@ export default async function VisaDaily({ searchParams }: { searchParams: Promis
       {m.size ? <table className="w-full text-sm"><tbody>{[...m].sort((a, b) => b[1].count - a[1].count).map(([k, x]) => <tr key={k} className="border-t border-line first:border-0"><td className="py-1">{label(k)}</td><td className="py-1 text-end">{x.count}</td><td className="py-1 text-end text-muted">{kwd(Math.round(x.profit * 1000) / 1000)}</td></tr>)}</tbody></table> : <p className="text-sm text-muted">Nothing yet.</p>}</div>);
   return (
     <div className="max-w-7xl space-y-5">
-      <div><h1 className="text-2xl font-semibold">Visa daily sheet</h1><p className="text-sm text-muted">Log every piece of visa work as you finish it. Pick a date range to report on it and download it as Excel.</p></div>
+      <div><h1 className="text-2xl font-semibold">Visa Daily sheet</h1><p className="text-sm text-muted">Log every piece of visa work as you finish it. Pick a date range to report on it and download it as Excel.</p></div>
       <Flash ok={sp.ok} error={sp.error} />
       <form className="flex flex-wrap items-end gap-3 rounded-lg border border-line bg-surface p-3">
         <label className="text-sm">From<input type="date" name="from" defaultValue={from} className="field mt-1" /></label>

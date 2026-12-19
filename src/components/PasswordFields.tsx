@@ -3,9 +3,9 @@ import { useState } from 'react';
 
 // Password + confirmation with a show/hide switch. Browsers must not auto-capitalise, auto-correct or autofill these,
 // or the password that gets saved differs from the one the person thinks they typed.
-export function PasswordFields({ compact = false, label = 'New password' }: { compact?: boolean; label?: string }) {
+export function PasswordFields({ compact = false, label = 'New password', optional = false }: { compact?: boolean; label?: string; optional?: boolean }) {
   const [show, setShow] = useState(false); const [a, setA] = useState(''); const [b, setB] = useState('');
-  const common = { type: show ? 'text' : 'password', autoComplete: 'new-password', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, minLength: 8, required: true } as const;
+  const common = { type: show ? 'text' : 'password', autoComplete: 'new-password', autoCapitalize: 'none', autoCorrect: 'off', spellCheck: false, minLength: 8, required: !optional } as const;
   const mismatch = b.length > 0 && a !== b; const spaces = a !== a.trim();
   return (
     <div className={compact ? 'flex flex-wrap items-center gap-2' : 'space-y-2'}>

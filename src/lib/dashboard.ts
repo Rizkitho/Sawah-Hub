@@ -47,3 +47,24 @@ export function targetProgress(leads: V[], targets: { agent_id: string; target_k
       onPace: value >= expected, perDay, projected, unpriced: mine.filter((l) => l.sale_amount_kwd == null).length };
   });
 }
+
+/** Visa daily sheet: work items per day, one series per officer (or a single team series). */
+type VE = { officer_id: string; work_date: string; gross_profit_kwd?: number | string | null };
+export function visaByDay(rows: VE[], to: string, n: number, officers: { id: string; full_name: string }[] | null): Series[] {
+  const ds = days(to, n);
+  const count = (f: (r: VE) => boolean) => ds.map((x) => ({ x, y: rows.filter((r) => r.work_date === x && f(r)).length }));
+  if (!officers) return [{ key: 'all', label: 'Visa work done', points: count(() => true) }];
+  return officers.map((o) => ({ key: o.id, label: o.full_name, points: count((r) => r.officer_id === o.id) }));
+}
+
+/** Visa gross profit (KWD) per day. */
+export function visaProfitByDay(rows: VE[], to: string, n: number): Series[] {
+  return [{ key: 'profit', label: 'Gross profit', points: days(to, n).map((x) => ({ x, y: r3(rows.filter((r) => r.work_date === x).reduce((s, r) => s + (Number(r.gross_profit_kwd) || 0), 0)) })) }];
+}
+
+/** Visa cases opened and sent to the Visa team per day (dates are ISO timestamps; the day is taken in Cairo time). */
+export function casesByDay(cases: { created_at: string; submitted_at: string | null }[], to: string, n: number, dayOf: (iso: string) => string): Series[] {
+  const ds = days(to, n); const opened = cases.map((c) => dayOf(c.created_at)); const sent = cases.filter((c) => c.submitted_at).map((c) => dayOf(c.submitted_at!));
+  return [{ key: 'opened', label: 'Cases opened', points: ds.map((x) => ({ x, y: opened.filter((d) => d === x).length })) },
+    { key: 'sent', label: 'Sent to Visa team', points: ds.map((x) => ({ x, y: sent.filter((d) => d === x).length })) }];
+}

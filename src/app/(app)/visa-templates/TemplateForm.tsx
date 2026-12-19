@@ -1,16 +1,16 @@
 import Link from 'next/link';
 import { itemsText, type Item } from '@/lib/checklist';
 import { saveTemplate } from './actions';
-import { AVAILABILITY, AVAIL_UI, REGIONS, REGION_LABEL } from '@/lib/visa-template-meta';
+import { AVAILABILITY, AVAIL_UI, NATIONALITIES, REGIONS, REGION_LABEL } from '@/lib/visa-template-meta';
 
 type T = { id: string; country: string; visa_type: string; processing_time: string; photo_specs: string; processing_notes: string; checklist: Item[]; is_active: boolean;
-  region?: string; availability?: string; appointment_fee?: string; embassy_fee?: string; submission_centre?: string };
+  region?: string; availability?: string; nationality?: string; appointment_fee?: string; embassy_fee?: string; submission_centre?: string };
 export function TemplateForm({ t, countries }: { t?: T; countries: string[] }) {
   const items = t?.checklist ?? [];
   return (
     <form action={saveTemplate} className="max-w-2xl space-y-4 rounded-lg border border-line bg-surface p-4">
       {t && <input type="hidden" name="id" value={t.id} />}
-      <p className="text-sm text-muted">Applicant nationality: <b className="text-fg">Kuwaiti</b> (fixed for every template)</p>
+      <label className="block max-w-xs text-sm">Applicant nationality<select name="nationality" defaultValue={t?.nationality ?? 'Kuwaiti'} className="field mt-1">{NATIONALITIES.map((n) => <option key={n} value={n}>{`${n} nationals`}</option>)}</select></label>
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block text-sm">Country<input name="country" list="countries" required defaultValue={t?.country} className="field mt-1" />
           <datalist id="countries">{countries.map((c) => <option key={c} value={c} />)}</datalist></label>

@@ -43,21 +43,29 @@ export async function updateUser(fd: FormData) {
   if (error) back('error', error.message);
   await supabase.rpc('log_event', { p_action: 'user_updated', p_details: { id, role, department, is_active } });
   revalidatePath('/admin/users');
-  back('ok', 'User updated');
+  // A new password typed in the same card is saved too, whichever button was pressed.
+  const password = String(fd.get('password') ?? '');
+  if (password || String(fd.get('password_confirm') ?? '')) { const r = await setPassword(id, password, String(fd.get('password_confirm') ?? '')); back(r.ok ? 'ok' : 'error', r.ok ? `Details saved. ${r.msg}` : `Details saved. ${r.msg}`); }
+  back('ok', 'Details saved. The password was not changed (no new password was typed).');
+}
+
+/** Sets a user's password and proves it by signing in with it once. Returns the message to show. */
+async function setPassword(id: string, password: string, confirm: string): Promise<{ ok: boolean; msg: string }> {
+  const problem = passwordProblem(password, confirm); if (problem) return { ok: false, msg: `Password not changed: ${problem}` };
+  const { data, error } = await createAdminClient().auth.admin.updateUserById(id, { password });
+  if (error) return { ok: false, msg: `Password not changed: ${error.message}` };
+  const supabase = await createClient();
+  await supabase.rpc('log_event', { p_action: 'password_reset', p_details: { id } });
+  const { data: p } = await supabase.from('profiles').select('full_name').eq('id', id).single();
+  const who = p?.full_name || data.user?.email || 'this user'; const email = data.user?.email ?? '';
+  // Prove it: sign in once with the new password on a separate, throwaway session.
+  const ok = email ? await passwordWorks(email, password) : false;
+  return ok ? { ok, msg: `Password changed for ${who}. Checked: they can sign in with it now (${email}).` }
+    : { ok, msg: `The password for ${who} was saved, but a test sign-in with it failed. Try again or contact support.` };
 }
 
 export async function resetPassword(fd: FormData) {
   await requireAdmin();
-  const id = String(fd.get('id')); const password = String(fd.get('password') ?? '');
-  const problem = passwordProblem(password, String(fd.get('password_confirm') ?? '')); if (problem) back('error', problem);
-  const admin = createAdminClient();
-  const { data, error } = await admin.auth.admin.updateUserById(id, { password });
-  if (error) back('error', `Password not changed: ${error.message}`);
-  const supabase = await createClient();
-  await supabase.rpc('log_event', { p_action: 'password_reset', p_details: { id } });
-  const { data: p } = await supabase.from('profiles').select('full_name').eq('id', id).single();
-  const who = p?.full_name || data.user?.email || 'this user';
-  // Prove it: sign in once with the new password on a separate, throwaway session.
-  const ok = data.user?.email ? await passwordWorks(data.user.email, password) : false;
-  back(ok ? 'ok' : 'error', ok ? `Password changed for ${who}. Checked: they can sign in with it now (${data.user!.email}).` : `The password for ${who} was saved, but a test sign-in with it failed. Try again or contact support.`);
+  const r = await setPassword(String(fd.get('id')), String(fd.get('password') ?? ''), String(fd.get('password_confirm') ?? ''));
+  revalidatePath('/admin/users'); back(r.ok ? 'ok' : 'error', r.msg);
 }

@@ -60,7 +60,7 @@ export default async function CaseDetail({ params, searchParams }: { params: Pro
       <LiveRefresh tables={['visa_cases', 'visa_case_log']} />
       <Flash ok={sp.ok} error={sp.error} />
       <section className="rounded-lg border border-line bg-surface p-4">
-        <p className="font-medium">{c.country}: {c.visa_type} <span className="ms-2 rounded border border-line px-1.5 text-xs font-normal text-muted">Kuwaiti nationals</span></p>
+        <p className="font-medium">{c.country}: {c.visa_type} <span className="ms-2 rounded border border-line px-1.5 text-xs font-normal text-muted">{`${c.nationality ?? 'Kuwaiti'} nationals`}</span></p>
         <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-3">
           {[['Phone', c.client_phone], ['Address', c.client_address], ['Travel dates', c.travel_from && c.travel_to ? `${c.travel_from} to ${c.travel_to}` : 'Not set'], ['Passport number', c.passport_no || 'Not entered'], ['Started by', who.get(c.created_by) ?? ''], ['Submitted by (Sales)', who.get(salesOwner) ?? ''], ['Visa agent', who.get(c.assigned_visa) ?? 'Not assigned yet']].map(([k, v]) => <div key={k}><dt className="text-xs text-muted">{k}</dt><dd>{v}</dd></div>)}
         </dl>

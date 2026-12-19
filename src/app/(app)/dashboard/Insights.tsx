@@ -6,7 +6,9 @@ import { dayTotals, kwd, SOURCE_LABEL, type Lead } from '@/lib/daily-sheet';
 import { NAV } from '@/lib/permissions';
 import { LiveRefresh } from '@/components/LiveRefresh';
 import { AUTO_KIND_LABEL, taskHref } from '@/lib/tasks';
-import { byChannel, conversionByDay, DEFAULT_TARGET_KWD, RANGES, soldByDay, targetProgress } from '@/lib/dashboard';
+import { byChannel, casesByDay, conversionByDay, DEFAULT_TARGET_KWD, RANGES, soldByDay, targetProgress, visaByDay, visaProfitByDay } from '@/lib/dashboard';
+import { SERVICE_TYPES, visaTotals } from '@/lib/visa-daily';
+import { cairoDate } from '@/lib/tz';
 import { BarList, LineChart, TargetBar } from '@/components/Charts';
 import { closeFollowUp, createTask, deleteTask, setTarget, setTaskStatus } from './actions';
 
@@ -19,6 +21,7 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
   const salesView = salesAgent || ['admin', 'management', 'operations', 'hr'].includes(p.role) || (p.role === 'team_leader' && p.department === 'sales');
   const assigns = ['admin', 'management', 'team_leader'].includes(p.role);
   const setsTargets = ['admin', 'management'].includes(p.role) || (p.role === 'team_leader' && p.department === 'sales');
+  const visaView = ['admin', 'management'].includes(p.role);
   const from = addDays(today, -(range - 1)); const monthStart = `${today.slice(0, 7)}-01`; const since = from < monthStart ? from : monthStart;
 
   const [{ data: leadsRaw }, { data: agents }, { data: targets }, { data: tasks }, { data: follow }, { data: people }, { data: defCfg }] = await Promise.all([
@@ -30,6 +33,14 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
     assigns ? sb.from('profiles').select('id,full_name,department').eq('is_active', true).order('full_name') : Promise.resolve({ data: [] as any[] }),
     sb.from('app_settings').select('value').eq('key', 'sales_target_kwd').maybeSingle(),
   ]);
+  const [{ data: vRaw }, { data: vCases }, { data: officersRaw }] = visaView ? await Promise.all([
+    sb.from('visa_daily_entries').select('officer_id,work_date,service_type,payment_method,outcome,gross_profit_kwd').gte('work_date', from).lte('work_date', today).limit(20000),
+    sb.from('visa_cases').select('created_at,submitted_at').or(`created_at.gte.${from},submitted_at.gte.${from}`).limit(20000),
+    sb.from('profiles').select('id,full_name,department,role').eq('is_active', true).or('department.eq.visa,role.eq.visa_manager').order('full_name'),
+  ]) : [{ data: [] as any[] }, { data: [] as any[] }, { data: [] as any[] }];
+  const vRows = (vRaw ?? []) as any[]; const vt = visaTotals(vRows); const officers = (officersRaw ?? []) as { id: string; full_name: string }[];
+  const caseSeries = casesByDay((vCases ?? []) as any[], today, range, cairoDate);
+  const vName = new Map(officers.map((o) => [o.id, o.full_name]));
   const defaultKwd = Number(defCfg?.value) > 0 ? Number(defCfg!.value) : DEFAULT_TARGET_KWD;
   const all = (leadsRaw ?? []) as (Pick<Lead, 'agent_id' | 'work_date' | 'status' | 'source'> & { sale_amount_kwd: number | null })[];
   const inRange = all.filter((l) => l.work_date >= from);
@@ -79,6 +90,32 @@ export async function Insights({ p, range }: { p: Profile; range: number }) {
             <label>Target (KWD)<input type="number" name="target_kwd" min={0} step="0.001" defaultValue={defaultKwd} required className="field mt-1 w-32" /></label>
             <button className="btn-quiet">Save target</button></form>}
         </section>
+      </>}
+
+      {visaView && <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">Visa team</h2>
+          {!salesView && <nav className="flex gap-1 text-sm" aria-label="Time range">{RANGES.map((r) => <Link key={r} href={`/dashboard?range=${r}`} className={`rounded px-2 py-1 ${r === range ? 'bg-[#14284b] text-white' : 'border border-line'}`}>{`Last ${r} days`}</Link>)}</nav>}
+          <Link href="/visa-daily" className="text-sm text-brand-deep underline">Open the Visa Daily sheet</Link>
+        </div>
+        <section className="grid gap-3 sm:grid-cols-4">
+          {[['Visa work done', vt.count], ['Gross profit', kwd(vt.profit)], ['Approved', vt.approved], ['Waiting for embassy', vt.waiting]].map(([l, v]) =>
+            <div key={l as string} className={card}><div className="text-xs text-muted">{l}</div><div className="text-2xl font-semibold tabular-nums">{v}</div></div>)}
+        </section>
+        <section className={card}><h3 className="mb-2 font-semibold">Visa history: work done per day</h3>
+          <LineChart label="Visa work done per day" series={visaByDay(vRows, today, range, officers.length >= 2 && officers.length <= 3 ? officers : null)} /></section>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section className={card}><h3 className="mb-2 font-semibold">Visa gross profit per day (KWD)</h3>
+            <LineChart label="Visa gross profit per day" height={180} width={480} series={visaProfitByDay(vRows, today, range)} /></section>
+          <section className={card}><h3 className="mb-2 font-semibold">Visa cases per day</h3>
+            <LineChart label="Visa cases per day" height={180} width={480} series={caseSeries} /></section>
+          <section className={card}><h3 className="mb-2 font-semibold">Visa work by service</h3>
+            <BarList label="Visa work by service" rows={[...vt.byService].sort((a, b) => b[1].count - a[1].count).map(([k, v]) => ({ key: k, label: SERVICE_TYPES[k as keyof typeof SERVICE_TYPES] ?? k, value: v.count, note: kwd(Math.round(v.profit * 1000) / 1000) }))} />
+            {!vt.count && <p className="text-sm text-muted">No visa work in this period.</p>}</section>
+          <section className={card}><h3 className="mb-2 font-semibold">Visa work by officer</h3>
+            <BarList label="Visa work by officer" rows={[...vt.byOfficer].sort((a, b) => b[1].count - a[1].count).map(([k, v]) => ({ key: k, label: vName.get(k) ?? name.get(k) ?? 'Former staff', value: v.count, note: kwd(Math.round(v.profit * 1000) / 1000) }))} />
+            {!vt.count && <p className="text-sm text-muted">No visa work in this period.</p>}</section>
+        </div>
       </>}
 
       <div className={`grid gap-5 ${salesView ? 'lg:grid-cols-2' : ''}`}>

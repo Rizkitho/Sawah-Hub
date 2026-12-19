@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation';
 import { requireProfile } from '@/lib/auth';
 import { parseLines } from '@/lib/checklist';
 import { canEditVisa } from '@/lib/permissions';
-import { isAvailability, isRegion } from '@/lib/visa-template-meta';
+import { isAvailability, isNationality, isRegion } from '@/lib/visa-template-meta';
 import { createClient } from '@/lib/supabase/server';
 
 const back = (path: string, k: 'ok' | 'error', m: string): never => redirect(`${path}?${k}=${encodeURIComponent(m)}`);
@@ -19,12 +19,13 @@ export async function saveTemplate(fd: FormData) {
   const checklist = [...parseLines(String(fd.get('docs') ?? ''), 'document'), ...parseLines(String(fd.get('photos') ?? ''), 'photo'), ...parseLines(String(fd.get('info') ?? ''), 'info')];
   if (!checklist.length) back(page, 'error', 'Add at least one checklist item.');
   const row = { country, visa_type, processing_time: s(fd, 'processing_time'), photo_specs: s(fd, 'photo_specs'), processing_notes: String(fd.get('processing_notes') ?? ''), checklist, is_active: fd.get('is_active') === 'on',
+    nationality: isNationality(s(fd, 'nationality')) ? s(fd, 'nationality') : 'Kuwaiti',
     region: isRegion(s(fd, 'region')) ? s(fd, 'region') : 'other', availability: isAvailability(s(fd, 'availability')) ? s(fd, 'availability') : 'available',
     appointment_fee: s(fd, 'appointment_fee'), embassy_fee: s(fd, 'embassy_fee'), submission_centre: s(fd, 'submission_centre') };
   const supabase = await createClient();
   const res = id ? await supabase.from('visa_requirements').update(row).eq('id', id).select('id').single()
                  : await supabase.from('visa_requirements').insert(row).select('id').single();
-  if (res.error) back(page, 'error', res.error.code === '23505' ? 'A template for that country and visa type already exists.' : res.error.message);
+  if (res.error) back(page, 'error', res.error.code === '23505' ? 'A template for that nationality, country and visa type already exists.' : res.error.message);
   await supabase.rpc('log_event', { p_action: id ? 'visa_template_updated' : 'visa_template_created', p_details: { country, visa_type } });
   revalidatePath('/visa-templates');
   if (!id) back(`/visa-templates/${res.data!.id}/edit`, 'ok', 'Template created. You can add example documents below.');
